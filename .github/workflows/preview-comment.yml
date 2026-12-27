@@ -83,32 +83,40 @@ jobs:
                   raise SystemExit(0)
 
           phase = 0 if state == "pending" else 1
+          repo_url = f'{e["GITHUB_SERVER_URL"]}/{repo}'
           lines = [marker, f"<!-- run:{run_id}:{attempt}:{phase} -->",
-                   "### notify-light preview build", "",
-                   f"- PR head: `{head}`", f"- Built revision: `{built}`",
-                   "- Target: Linux AMD64 (MUSL)", f"- [Workflow run]({run_url})"]
+                   "## notify-light preview build", "",
+                   "| Build details | Value |",
+                   "| --- | --- |",
+                   f"| PR head | [`{head[:7]}`]({repo_url}/commit/{head}) |",
+                   f"| Built revision | [`{built[:7]}`]({repo_url}/commit/{built}) |",
+                   "| Target | Linux AMD64 (MUSL) |",
+                   f"| Workflow | [View run]({run_url}) |",
+                   "", "---", ""]
           if state == "pending":
-              lines += ["", "**Building.** Previous preview is superseded."]
+              lines += ["> [!NOTE]", "> **Building.** Previous preview is superseded."]
           elif state == "success" and e["ARTIFACT_URL"].startswith(run_url + "/artifacts/"):
               name, archive = e["ARTIFACT_NAME"], e["ARCHIVE_NAME"]
               if not re.fullmatch(r"notify-light-[a-zA-Z0-9._-]+-linux-amd64", name):
                   raise ValueError("unexpected artifact name")
               if archive != name + ".tar.gz" or not e["BYTES"].isdigit():
                   raise ValueError("unexpected archive metadata")
-              lines += ["", "**Build and smoke checks passed.**",
-                        f'[Download preview]({e["ARTIFACT_URL"]})',
-                        f'Archive size: {int(e["BYTES"]):,} bytes. Retention: 3 days.',
-                        "", "Download requires GitHub sign-in. Development build, not an official release.",
-                        "", "```sh",
+              lines += ["> [!TIP]", "> **Build and smoke checks passed.**", ">",
+                        f'> **[Download preview]({e["ARTIFACT_URL"]})**', ">",
+                        f'> Archive size: {int(e["BYTES"]):,} bytes. Retention: 3 days.', ">",
+                        "> GitHub sign-in required. Development build, not an official release.",
+                        "", "---", "",
+                        "<details>", "<summary>Download and verify via CLI</summary>", "",
+                        "```sh",
                         f"gh run download {run_id} --repo {repo} --name {name}",
                         "sha256sum -c SHA256SUMS",
                         f"tar -xzf {archive}",
                         "./notify-light -v",
                         "./notify-light doctor",
-                        "```"]
+                        "```", "", "</details>"]
           else:
-              lines += ["", "**No preview available for this revision.**",
-                        "Build or artifact delivery did not complete successfully. Check the workflow logs."]
+              lines += ["> [!CAUTION]", "> **No preview available for this revision.**",
+                        "> Build or artifact delivery did not complete successfully. Check the workflow logs."]
 
           # Recheck the current head immediately before writing.
           if not current():
