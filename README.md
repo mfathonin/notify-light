@@ -2,7 +2,7 @@
 
 A lightweight, power-aware, self-hosted visual notification platform for homelabs. Turn infrastructure events into customizable physical RGB notifications.
 
-**Status:** planned / experimental; no installable version yet.
+**Status:** experimental CLI foundation; no installable release yet.
 
 ## Why
 
@@ -23,6 +23,20 @@ Make infrastructure activity visible without leaving resource-intensive RGB soft
 - [Roadmap](docs/roadmap.md)
 - [Development instructions](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Development CLI
+
+The Cargo workspace contains the `notify-light-core` library and `notify-light` executable. The server crate is introduced with the server milestone. On a development machine with Rust/Cargo (not a managed hypervisor):
+
+```sh
+cargo build --locked --workspace
+cargo run --locked -p notify-light -- -v
+cargo run --locked -p notify-light -- -h
+cargo run --locked -p notify-light -- status
+cargo run --locked -p notify-light -- doctor --json
+```
+
+`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The future installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes.
 
 ## Installation
 

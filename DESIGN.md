@@ -74,6 +74,8 @@ Show loading, empty, stale, offline, error and success states explicitly. Long o
 
 Design command grammar before implementation; use a single executable with discoverable subcommands. Command interface examples: `notify-light --version`, `notify-light --help`, `notify-light doctor`, `notify-light status`, `notify-light setup`, `notify-light up`, `notify-light test`, `notify-light reset`, `notify-light agent`, `notify-light server`. Only expose working commands in a release; document unsupported operations.
 
+The canonical binary is `notify-light`; `nlight` is an optional installer-managed symlink to the same executable. Use `-v` / `--version`, `-h` / `--help`, and `-c` / `--config`. Provide `--json` and `--no-color` for inspection commands. Reserve `-q` / `--quiet` and `-V` / `--verbose` until they have implemented behavior. Subcommands expose their own help. Automation should use the canonical executable. Never overwrite unrelated commands when installing the shorthand.
+
 - Human output: concise summary first; key-value lines or aligned tables; meaningful status text with optional color and symbols. Use labels such as OK, WARN, ERROR and UNKNOWN in plain text.
 - Machine output: stable opt-in `--json` with documented schema and versioning; no decorative text or progress spinners on stdout in this mode. Diagnostics and errors go to stderr. Respect non-TTY mode and NO_COLOR; support explicit color controls. Do not require Unicode or color to understand results.
 - Help: grouped subcommands, short descriptions, examples, defaults and configuration paths. Error messages identify cause, affected device and suggested next action; secret values redacted.
