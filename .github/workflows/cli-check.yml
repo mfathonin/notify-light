@@ -1,0 +1,53 @@
+name: CLI check
+
+on:
+  pull_request:
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - 'crates/**'
+      - '.github/workflows/cli-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build workspace
+        run: cargo build --locked --workspace
+      - name: CLI smoke check
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="$PWD/target/debug/notify-light"
+          version="$("$bin" --version)"
+          expected="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          [[ "$version" == "notify-light $expected" ]]
+          [[ "$version" == "$("$bin" -v)" ]]
+          diff <("$bin" --help) <("$bin" -h)
+          diff <("$bin" status --help) <("$bin" status -h)
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          ln -s "$bin" "$temp/nlight"
+          [[ "$("$temp/nlight" -v)" == "$version" ]]
+          "$temp/nlight" -h | grep -F 'Usage: nlight'
+          touch "$temp/config.toml"
+          "$bin" status -c "$temp/config.toml" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["runtime"]=="not_implemented" and d["config"]["state"]=="readable" and not d["config"]["content_validated"]'
+          "$bin" doctor --no-color -c "$temp/config.toml"
+          set +e
+          "$bin" status --config "$temp/missing.toml" --json >"$temp/report.json"
+          missing=$?
+          "$bin" not-a-command
+          usage=$?
+          set -e
+          [[ "$missing" == 3 && "$usage" == 2 ]]
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["result"]=="error" and d["config"]["state"]=="missing"' "$temp/report.json"

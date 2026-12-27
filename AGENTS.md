@@ -6,10 +6,12 @@ Read README.md, DESIGN.md, docs/architecture.md, docs/roadmap.md and applicable 
 - No private infrastructure identities, credentials, IP addresses, secrets, or personal configuration in this public repository.
 - Rust is the implementation language; frontend is minimal embedded HTML/CSS/JS. Do not introduce a mandatory frontend service or database broker.
 - Maintain the event/preset/layout/backend boundaries. Keep hardware-specific behavior out of the event engine.
+- Keep entry points minimal; separate CLI argument parsing, help, routing, command handlers and output. Place reusable business logic in core or the appropriate runtime/backend module, not in CLI handlers.
+- Prefer focused modules and composition. Split by responsibility as functionality grows; avoid arbitrary line-count limits, premature abstractions and empty placeholder modules.
 - Avoid idle polling, gratuitous dependencies, high refresh rates, or persistent processes on managed hosts unless justified by measured benefit.
 - Never claim mock/CI results prove physical LED behavior or electrical power savings. Hardware validation is manual for early releases.
 - Use cloud builds; do not install a general-purpose CI runner or build toolchain on a production hypervisor.
-- Before v0.3 prioritize compile checks, minimal release smoke checks and manual acceptance. Comprehensive automated tests are introduced in v0.3. Never bypass a failing required check.
+- Before v0.3 prioritize compile checks, a small set of essential executable smoke checks and manual acceptance. Add smoke checks only for critical entry points or release prerequisites; do not mirror every feature in CI. Comprehensive automated tests are introduced in v0.3. Never bypass a failing required check. Keep release publishing separate from pull-request verification; physical LED and power acceptance remains a manual hardware task.
 - Respect DESIGN.md for frontend, terminal and physical notification UX. Keep command/output compatibility and schemas stable once v1.0 ships.
 - No unrequested deployment, privileged host changes, release publication, or direct merge. Document prerequisites, failure recovery and rollback.
 - License project code Apache-2.0; review third-party licensing before importing code or packaging dependencies.

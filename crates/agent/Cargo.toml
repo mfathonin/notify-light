@@ -1,0 +1,11 @@
+[package]
+name = "notify-light"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Power-aware visual notifications for infrastructure"
+publish = false
+
+[dependencies]
+notify-light-core = { path = "../core" }
