@@ -1,0 +1,33 @@
+# Architecture
+
+## Components
+
+A Rust central server ingests events, applies rules and priorities, stores minimal state (SQLite initially), and distributes desired notification state. A minimal embedded frontend is served by the server. Local Rust agents render and drive hardware. OpenRGB and later WLED are interchangeable backends. Keep networking and rendering separate; high-FPS frames are generated locally, not sent by the central server.
+
+```text
+Gotify-compatible ingress / native API / Gotify subscriber
+                       |
+             events and routing
+                       |
+                device policy
+                       |
+                local agent
+                       |
+              preset + layout
+                       |
+                RGB backend
+```
+
+Events distinguish determinate progress, unknown progress, persistent alerts, completion, recovery and expiry. Use actual source progress, correlation IDs, deduplication and priorities. Standard Gotify messages do not inherently provide lifecycle; advanced structured metadata is optional. Only claim submission compatibility after it is tested.
+
+## Power aware hardware sessions
+
+OpenRGB can be initialized once, then suspended while idle where validated. Resume before SDK commands; a TCP connection cannot itself resume a suspended server. Keep one serialized writer per controller, coalesce redundant frames, prefer hardware-native effects, and support on-demand/terminated fallback. Verify same-PID resume, breathing, physical frame rate and idle residency before promising a warm-standby policy. Recover safely from errors and stale hardware handles, and do not leave a suspended process blocking shutdown. Bind OpenRGB to loopback; do not expose its SDK directly.
+
+## Installation (proposal, subject to review)
+
+Cloud-built native Linux AMD64 executable first. For the independent installer, use /opt/notify-light/versions/<version>/notify-light and an atomic current symlink; link /usr/local/bin/notify-light to current/notify-light. Package manager distributions should instead follow their own paths (typically /usr/bin). Use /etc/notify-light for configuration, /var/lib/notify-light for persistent state and /run/notify-light for ephemeral runtime resources. Use journald on systemd. An on-demand agent is preferred initially; install service units only when necessary, never modify existing RGB settings implicitly. Keep versions for rollback; do not auto-update by default. Apply least privileges and narrowly scoped hardware/process control; no broad root network listener.
+
+## Delivery
+
+Public source repository. GitHub Actions cloud builds, permanent agent releases via GitHub Releases, server images via GHCR, short-lived intermediate artifacts only. Separate release and deployment. Never require a production hypervisor to act as an unrestricted CI runner. Secure versioned downloads and verify integrity/authenticity before installation. Keep private deployment configuration outside this project.

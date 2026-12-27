@@ -1,0 +1,15 @@
+# Development instructions
+
+Read README.md, DESIGN.md, docs/architecture.md, docs/roadmap.md and applicable ADRs before changing behavior.
+
+- Keep main reviewable; use focused branches and pull requests, conventional commits, and document trade-offs.
+- No private infrastructure identities, credentials, IP addresses, secrets, or personal configuration in this public repository.
+- Rust is the implementation language; frontend is minimal embedded HTML/CSS/JS. Do not introduce a mandatory frontend service or database broker.
+- Maintain the event/preset/layout/backend boundaries. Keep hardware-specific behavior out of the event engine.
+- Avoid idle polling, gratuitous dependencies, high refresh rates, or persistent processes on managed hosts unless justified by measured benefit.
+- Never claim mock/CI results prove physical LED behavior or electrical power savings. Hardware validation is manual for early releases.
+- Use cloud builds; do not install a general-purpose CI runner or build toolchain on a production hypervisor.
+- Before v0.3 prioritize compile checks, minimal release smoke checks and manual acceptance. Comprehensive automated tests are introduced in v0.3. Never bypass a failing required check.
+- Respect DESIGN.md for frontend, terminal and physical notification UX. Keep command/output compatibility and schemas stable once v1.0 ships.
+- No unrequested deployment, privileged host changes, release publication, or direct merge. Document prerequisites, failure recovery and rollback.
+- License project code Apache-2.0; review third-party licensing before importing code or packaging dependencies.

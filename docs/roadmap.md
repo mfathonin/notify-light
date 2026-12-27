@@ -1,0 +1,15 @@
+# Roadmap
+
+All milestones are proposed development scope, not released functionality.
+
+| Milestone | Scope |
+|---|---|
+| v0.0.x | Project docs, Rust workspace, lightweight compilation check, manual AMD64 build/release workflow, version-aware installer, manual smoke verification |
+| v0.1.0 | 15-LED ring reference prototype, OpenRGB SDK, suspend/resume, progress and completion effects, manual hardware acceptance |
+| v0.2.0 | Docker server, REST API, Gotify-compatible ingress, SQLite, enrollment, routing/priority |
+| v0.3.0 | Formal unit/integration/installer testing, mock backend, generic ring/linear/perimeter/single RGB layouts, WLED, ARM64, security and regression checks |
+| v0.4.0 | Embedded web UI, calibration wizard, layout editor, preview, presets and routing |
+| v0.9.0 | Gotify subscriber, multi-device beta, security/recovery/upgrade verification and docs |
+| v1.0.0 | Stable APIs/contracts, documented hardware list, verified installer, reproducible multi-architecture delivery and measured power characteristics |
+
+Initial versions are experimental; do not claim stable hardware behavior. Avoid nightly builds and broad build matrices at first. Release approvals and manual hardware testing remain separate. Include developer-readable design rules from day one.
