@@ -1,6 +1,6 @@
 # Notify-light design system
 
-Status: initial design contract; examples are intended behavior, not implemented screens or commands. This document guides the embedded frontend, terminal interfaces, and physical notification layer. Architecture and release scope are specified separately.
+This document guides the embedded frontend, terminal interfaces, and physical notification layer. Examples describe intended behavior rather than implemented screens or commands. Architecture and release scope are specified separately.
 
 ## Product principles
 
@@ -38,7 +38,7 @@ Support rearranging and resizing cards in both dimensions in an explicit layout-
 
 Cornflower Blue (`#5282D9`) is the brand color. Stone is the neutral palette, providing warm, restrained greys that contrast with the blue accent. Dark is the default on first use. Offer three persisted appearance preferences: Dark, Light and Auto (follows OS/browser preference). Auto responds to system theme changes. Brand, semantic status colors and physical LED colors are separate tokens; changing the theme never changes hardware output.
 
-Initial token values (refine rendered contrast and components during frontend development):
+Theme tokens:
 
 | Token | Dark (default) | Light |
 |---|---|---|
@@ -53,7 +53,7 @@ Initial token values (refine rendered contrast and components during frontend de
 
 The brand swatch is not a universal foreground/background pair; use accessible accent variants for controls and stronger borders/focus indicators where required. The CLI may use brand accents sparingly when supported, while remaining fully usable without color.
 
-### Semantic visual palette (proposed)
+### Semantic visual palette
 
 | State | Accent | Label / behavior |
 |---|---|---|
@@ -72,7 +72,7 @@ Show loading, empty, stale, offline, error and success states explicitly. Long o
 
 ## CLI experience
 
-Design command grammar before implementation; use a single executable with discoverable subcommands. Proposed commands: `notify-light --version`, `notify-light --help`, `notify-light doctor`, `notify-light status`, `notify-light setup`, `notify-light up`, `notify-light test`, `notify-light reset`, `notify-light agent`, `notify-light server`. Only expose working commands in a release; document unsupported operations.
+Design command grammar before implementation; use a single executable with discoverable subcommands. Command interface examples: `notify-light --version`, `notify-light --help`, `notify-light doctor`, `notify-light status`, `notify-light setup`, `notify-light up`, `notify-light test`, `notify-light reset`, `notify-light agent`, `notify-light server`. Only expose working commands in a release; document unsupported operations.
 
 - Human output: concise summary first; key-value lines or aligned tables; meaningful status text with optional color and symbols. Use labels such as OK, WARN, ERROR and UNKNOWN in plain text.
 - Machine output: stable opt-in `--json` with documented schema and versioning; no decorative text or progress spinners on stdout in this mode. Diagnostics and errors go to stderr. Respect non-TTY mode and NO_COLOR; support explicit color controls. Do not require Unicode or color to understand results.
@@ -81,7 +81,7 @@ Design command grammar before implementation; use a single executable with disco
 - Interactivity: setup wizard is optional, with equivalent noninteractive flags/configuration for IaC. Never prompt in noninteractive mode; fail with clear guidance. Support Ctrl+C cancellation and cleanup; no spinners for quiet mode. Use actual progress where known.
 - Installer: state platform, selected version, verification, destination and completion; do not silently install or start OpenRGB or alter existing hardware configuration. Report prerequisites and provide next steps. Separate install, setup, enrollment and operation.
 
-Proposed status output (illustrative):
+Example status output:
 
 ~~~text
 notify-light status
@@ -102,7 +102,7 @@ The initial reference preset is a 15-LED ring: raw hardware idle command #B7972D
 
 Priorities must preempt low-priority displays and restore the latest still-active state when resolved. Unknown progress uses an indeterminate effect; completion is driven by an actual completion event. Persistent alerts require recovery, acknowledgment or expiry. Use conservative motion; provide static alternatives for photosensitive users and avoid rapid flashing by default.
 
-### Per-device LED color calibration (planned)
+### Per-device LED color calibration
 
 Allow users to request logical colors, including neutral white, while each device maps them to its own hardware output. Store calibration independently of presets, theme, LED layout and notification rules. Begin with an identity/default profile and optional per-channel gain or white balance, gamma and maximum brightness; exact controls and math will be validated during hardware implementation. Apply correction locally just before backend output, with bounded values and no double application. Hardware-native effects must be calibrated where supported, or clearly state limitations and use an appropriate fallback. Geometry (count, offset, direction) remains separate from color calibration.
 
