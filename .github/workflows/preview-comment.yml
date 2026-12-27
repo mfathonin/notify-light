@@ -21,6 +21,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pull-requests: write
 
 jobs:
@@ -44,6 +45,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
+          from datetime import datetime, timezone
 
           e = os.environ
           repo, pr = e["GITHUB_REPOSITORY"], e["PR_NUMBER"]
@@ -82,6 +84,52 @@ jobs:
                   print("Skipping older run or phase.")
                   raise SystemExit(0)
 
+          # Metadata is presentation-only: leave the comment usable if a read fails.
+          def metadata(path):
+              try:
+                  return json.loads(api(path))
+              except (subprocess.CalledProcessError, ValueError):
+                  print("Optional Actions metadata unavailable.")
+                  return {}
+
+          def utc(value):
+              return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+
+          def elapsed():
+              if state == "pending":
+                  return "Running"
+              path = f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}"
+              run = metadata(path)
+              jobs = metadata(path + "/jobs").get("jobs", [])
+              finish = next((j.get("completed_at") for j in jobs
+                             if j.get("name") == "compile-and-smoke"), None)
+              try:
+                  seconds = int((utc(finish) - utc(run["run_started_at"])).total_seconds())
+                  if seconds < 0:
+                      return "Unavailable"
+                  minutes, seconds = divmod(seconds, 60)
+                  return f"{minutes}m {seconds:02d}s"
+              except (KeyError, TypeError, AttributeError, ValueError):
+                  return "Unavailable"
+
+          def archive_size(value):
+              size = int(value)
+              if size >= 1_000_000:
+                  return f"{size / 1_000_000:.1f} MB"
+              return f"{size / 1_000:.1f} KB"
+
+          def expiry(artifact_id):
+              artifact = metadata(f"repos/{repo}/actions/artifacts/{artifact_id}")
+              try:
+                  return utc(artifact["expires_at"]).strftime("%Y-%m-%d %H:%M:%S UTC")
+              except (KeyError, TypeError, AttributeError, ValueError):
+                  return "Unavailable — check artifact details"
+
+          artifact_match = re.fullmatch(re.escape(run_url) + r"/artifacts/(\d+)", e["ARTIFACT_URL"])
+          badge = ("running", "blue") if state == "pending" else (
+              ("passed", "brightgreen") if state == "success" and artifact_match else ("failed", "red")
+          )
+          label, color = badge
           phase = 0 if state == "pending" else 1
           repo_url = f'{e["GITHUB_SERVER_URL"]}/{repo}'
           lines = [marker, f"<!-- run:{run_id}:{attempt}:{phase} -->",
@@ -91,11 +139,13 @@ jobs:
                    f"| PR head | [`{head[:7]}`]({repo_url}/commit/{head}) |",
                    f"| Built revision | [`{built[:7]}`]({repo_url}/commit/{built}) |",
                    "| Target | Linux AMD64 (MUSL) |",
+                   f"| CI status | [![CI: {label}](https://img.shields.io/badge/CI-{label}-{color})]({run_url}) |",
                    f"| Workflow | [View run]({run_url}) |",
+                   f"| Elapsed (to build result) | {elapsed()} |",
                    "", "---", ""]
           if state == "pending":
               lines += ["> [!NOTE]", "> **Building.** Previous preview is superseded."]
-          elif state == "success" and e["ARTIFACT_URL"].startswith(run_url + "/artifacts/"):
+          elif state == "success" and artifact_match:
               name, archive = e["ARTIFACT_NAME"], e["ARCHIVE_NAME"]
               if not re.fullmatch(r"notify-light-[a-zA-Z0-9._-]+-linux-amd64", name):
                   raise ValueError("unexpected artifact name")
@@ -103,7 +153,8 @@ jobs:
                   raise ValueError("unexpected archive metadata")
               lines += ["> [!TIP]", "> **Build and smoke checks passed.**", ">",
                         f'> **[Download preview]({e["ARTIFACT_URL"]})**', ">",
-                        f'> Archive size: {int(e["BYTES"]):,} bytes. Retention: 3 days.', ">",
+                        f'> Archive size: {archive_size(e["BYTES"])}', ">",
+                        f'> Expires: {expiry(artifact_match.group(1))}', ">",
                         "> GitHub sign-in required. Development build, not an official release.",
                         "", "---", "",
                         "<details>", "<summary>Download and verify via CLI</summary>", "",
