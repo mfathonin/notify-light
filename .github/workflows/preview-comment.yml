@@ -152,9 +152,9 @@ jobs:
               if archive != name + ".tar.gz" or not e["BYTES"].isdigit():
                   raise ValueError("unexpected archive metadata")
               lines += ["> [!TIP]", "> **Build and smoke checks passed.**", ">",
-                        f'> **[Download preview]({e["ARTIFACT_URL"]})**', ">",
-                        f'> Archive size: {archive_size(e["BYTES"])}', ">",
-                        f'> Expires: {expiry(artifact_match.group(1))}', ">",
+                        f'> **[Download preview]({e["ARTIFACT_URL"]})** • '
+                        f'Archive size: {archive_size(e["BYTES"])} • '
+                        f'Expires: {expiry(artifact_match.group(1))}', ">",
                         "> GitHub sign-in required. Development build, not an official release.",
                         "", "---", "",
                         "<details>", "<summary>Download and verify via CLI</summary>", "",
