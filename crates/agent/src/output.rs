@@ -13,18 +13,12 @@ pub fn print_report(
     config: &ConfigLocation,
     state: ConfigState,
     host: &HostInfo,
+    result: &str,
     json: bool,
     no_color: bool,
 ) {
     let doctor = command == Command::Doctor;
     let backend = if host.openrgb_on_path { "found_on_path" } else { "not_found_on_path" };
-    let result = if config.invalid(state) || (doctor && !host.supported_target()) {
-        "error"
-    } else if state == ConfigState::Missing || (doctor && !host.openrgb_on_path) {
-        "warning"
-    } else {
-        "ok"
-    };
 
     if json {
         let mut report = format!(

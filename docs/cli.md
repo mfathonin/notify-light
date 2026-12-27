@@ -2,6 +2,10 @@
 
 The CLI foundation uses a single native executable, `notify-light`. The standalone installer will optionally add `nlight` as a symlink, skipping any existing unrelated command. The shorthand is not installed by Cargo. Use the canonical name in automation.
 
+## Module organization
+
+The agent entry point delegates to `cli/mod.rs`. Argument parsing and command definitions live in `cli/args.rs`; usage text lives in `cli/help.rs`. Each implemented command has a handler under `cli/commands/`. Shared inspection, exit-code handling and orchestration stay in the command module; reusable configuration and diagnostic logic stays in `notify-light-core`. `output.rs` formats terminal and JSON reports. Add modules as functionality requires, not as empty placeholders.
+
 ## Commands
 
 | Command | Behavior |
