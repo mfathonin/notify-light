@@ -142,7 +142,7 @@ jobs:
                    f"| CI status | [![CI: {label}](https://img.shields.io/badge/CI-{label}-{color})]({run_url}) |",
                    f"| Workflow | [View run]({run_url}) |",
                    f"| Elapsed (to build result) | {elapsed()} |",
-                   "", "---", ""]
+                   ""]
           if state == "pending":
               lines += ["> [!NOTE]", "> **Building.** Previous preview is superseded."]
           elif state == "success" and artifact_match:
