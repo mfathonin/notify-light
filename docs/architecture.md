@@ -34,4 +34,6 @@ Cloud-built native Linux AMD64 executable first. For the independent installer, 
 
 ## Delivery
 
-Public source repository. GitHub Actions cloud builds, permanent agent releases via GitHub Releases, server images via GHCR, short-lived intermediate artifacts only. Separate release and deployment. Never require a production hypervisor to act as an unrestricted CI runner. Secure versioned downloads and verify integrity/authenticity before installation. Keep private deployment configuration outside this project.
+Public source repository. GitHub Actions cloud builds use a pinned Rust toolchain and AMD64 MUSL target; PR preview artifacts expire after three days and are not release assets. Permanent agent releases use GitHub Releases, and server images use GHCR. Separate release and deployment. Never require a production hypervisor to act as an unrestricted CI runner. Secure versioned downloads and verify integrity/authenticity before installation. Keep private deployment configuration outside this project.
+
+The public project distribution namespace is `https://projects.nararya.id/notify-light/`; the domain and installer endpoint are deployed separately. See [builds, previews and releases](delivery.md).

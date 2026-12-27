@@ -1,0 +1,121 @@
+name: Preview comment
+
+on:
+  workflow_call:
+    inputs:
+      state:
+        type: string
+        required: true
+      artifact-url:
+        type: string
+        default: ''
+      artifact-name:
+        type: string
+        default: ''
+      archive-name:
+        type: string
+        default: ''
+      size:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    # No repository checkout or execution of code from the PR in this job.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Create or update preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STATE: ${{ inputs.state }}
+          ARTIFACT_URL: ${{ inputs.artifact-url }}
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          ARCHIVE_NAME: ${{ inputs.archive-name }}
+          BYTES: ${{ inputs.size }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          e = os.environ
+          repo, pr = e["GITHUB_REPOSITORY"], e["PR_NUMBER"]
+          head, built = e["PR_HEAD_SHA"], e["GITHUB_SHA"]
+          run_id, attempt = int(e["GITHUB_RUN_ID"]), int(e["GITHUB_RUN_ATTEMPT"])
+          state = e["STATE"]
+          marker = "<!-- notify-light-preview -->"
+          run_url = f'{e["GITHUB_SERVER_URL"]}/{repo}/actions/runs/{run_id}'
+
+          def api(path, *args, payload=None):
+              cmd = ["gh", "api", path, *args]
+              if payload is not None:
+                  cmd += ["--input", "-"]
+              return subprocess.check_output(
+                  cmd, input=json.dumps(payload).encode() if payload is not None else None
+              )
+
+          def current():
+              data = json.loads(api(f"repos/{repo}/pulls/{pr}"))
+              return data["state"] == "open" and data["head"]["sha"] == head
+
+          if not current():
+              print("Skipping superseded or closed PR.")
+              raise SystemExit(0)
+
+          # Find only our own bot's marker, not a contributor-supplied comment.
+          pages = json.loads(api(f"repos/{repo}/issues/{pr}/comments", "--paginate", "--slurp"))
+          existing = next((c for page in pages for c in page
+                           if c["user"]["login"] == "github-actions[bot]"
+                           and c["body"].startswith(marker)), None)
+
+          if existing:
+              previous = re.search(r"<!-- run:(\d+):(\d+):(\d+) -->", existing["body"])
+              phase = 0 if state == "pending" else 1
+              if previous and tuple(map(int, previous.groups())) > (run_id, attempt, phase):
+                  print("Skipping older run or phase.")
+                  raise SystemExit(0)
+
+          phase = 0 if state == "pending" else 1
+          lines = [marker, f"<!-- run:{run_id}:{attempt}:{phase} -->",
+                   "### notify-light preview build", "",
+                   f"- PR head: `{head}`", f"- Built revision: `{built}`",
+                   "- Target: Linux AMD64 (MUSL)", f"- [Workflow run]({run_url})"]
+          if state == "pending":
+              lines += ["", "**Building.** Previous preview is superseded."]
+          elif state == "success" and e["ARTIFACT_URL"].startswith(run_url + "/artifacts/"):
+              name, archive = e["ARTIFACT_NAME"], e["ARCHIVE_NAME"]
+              if not re.fullmatch(r"notify-light-[a-zA-Z0-9._-]+-linux-amd64", name):
+                  raise ValueError("unexpected artifact name")
+              if archive != name + ".tar.gz" or not e["BYTES"].isdigit():
+                  raise ValueError("unexpected archive metadata")
+              lines += ["", "**Build and smoke checks passed.**",
+                        f'[Download preview]({e["ARTIFACT_URL"]})',
+                        f'Archive size: {int(e["BYTES"]):,} bytes. Retention: 3 days.',
+                        "", "Download requires GitHub sign-in. Development build, not an official release.",
+                        "", "```sh",
+                        f"gh run download {run_id} --repo {repo} --name {name}",
+                        "sha256sum -c SHA256SUMS",
+                        f"tar -xzf {archive}",
+                        "./notify-light -v",
+                        "./notify-light doctor",
+                        "```"]
+          else:
+              lines += ["", "**No preview available for this revision.**",
+                        "Build or artifact delivery did not complete successfully. Check the workflow logs."]
+
+          # Recheck the current head immediately before writing.
+          if not current():
+              raise SystemExit(0)
+          payload = {"body": "\n".join(lines)}
+          if existing:
+              api(f"repos/{repo}/issues/comments/{existing['id']}", "--method", "PATCH", payload=payload)
+          else:
+              api(f"repos/{repo}/issues/{pr}/comments", "--method", "POST", payload=payload)
+          PY

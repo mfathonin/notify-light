@@ -21,6 +21,7 @@ Make infrastructure activity visible without leaving resource-intensive RGB soft
 - [Application design](DESIGN.md)
 - [Architecture](docs/architecture.md)
 - [Roadmap](docs/roadmap.md)
+- [Builds, previews and releases](docs/delivery.md)
 - [Development instructions](AGENTS.md)
 - [Contributing](CONTRIBUTING.md)
 

@@ -5,8 +5,12 @@ on:
     paths:
       - Cargo.toml
       - Cargo.lock
+      - rust-toolchain.toml
       - 'crates/**'
+      - 'scripts/**'
       - '.github/workflows/cli-check.yml'
+      - '.github/workflows/preview-comment.yml'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,37 +21,79 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview-pending:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/preview-comment.yml
+    with:
+      state: pending
+
   compile-and-smoke:
-    runs-on: ubuntu-latest
+    # A comment service failure must not prevent build verification.
+    needs: preview-pending
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      artifact-url: ${{ steps.upload.outputs.artifact-url }}
+      artifact-name: ${{ steps.package.outputs.name }}
+      archive-name: ${{ steps.package.outputs.archive }}
+      size: ${{ steps.package.outputs.size }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Select pinned toolchain
+        run: rustup show
       - name: Build workspace
-        run: cargo build --locked --workspace
+        run: cargo build --locked --workspace --target x86_64-unknown-linux-musl
       - name: CLI smoke check
+        run: bash scripts/cli-smoke.sh "$PWD/target/x86_64-unknown-linux-musl/debug/notify-light"
+      - name: Package preview
+        id: package
         shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          bin="$PWD/target/debug/notify-light"
-          version="$("$bin" --version)"
-          expected="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
-          [[ "$version" == "notify-light $expected" ]]
-          [[ "$version" == "$("$bin" -v)" ]]
-          diff <("$bin" --help) <("$bin" -h)
-          diff <("$bin" status --help) <("$bin" status -h)
-          temp="$(mktemp -d)"
-          trap 'rm -rf "$temp"' EXIT
-          ln -s "$bin" "$temp/nlight"
-          [[ "$("$temp/nlight" -v)" == "$version" ]]
-          "$temp/nlight" -h | grep -F 'Usage: nlight'
-          touch "$temp/config.toml"
-          "$bin" status -c "$temp/config.toml" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["runtime"]=="not_implemented" and d["config"]["state"]=="readable" and not d["config"]["content_validated"]'
-          "$bin" doctor --no-color -c "$temp/config.toml"
-          set +e
-          "$bin" status --config "$temp/missing.toml" --json >"$temp/report.json"
-          missing=$?
-          "$bin" not-a-command
-          usage=$?
-          set -e
-          [[ "$missing" == 3 && "$usage" == 2 ]]
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["result"]=="error" and d["config"]["state"]=="missing"' "$temp/report.json"
+          name="notify-light-preview-${GITHUB_SHA:0:12}-linux-amd64"
+          if [[ -n "$PR_NUMBER" ]]; then
+            name="notify-light-pr$PR_NUMBER-${GITHUB_SHA:0:12}-linux-amd64"
+          fi
+          bash scripts/package-agent.sh target/x86_64-unknown-linux-musl/debug/notify-light preview "$name" dist
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "archive=$name.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c%s "dist/$name.tar.gz")" >> "$GITHUB_OUTPUT"
+      - name: Upload preview
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+      - name: Preview summary
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          ARTIFACT_NAME: ${{ steps.package.outputs.name }}
+          BYTES: ${{ steps.package.outputs.size }}
+        run: |
+          printf '### Development preview\n\n- Download: [%s](%s)\n- Built commit: `%s`\n- Archive: %s bytes\n- Retention: 3 days\n' "$ARTIFACT_NAME" "$ARTIFACT_URL" "$GITHUB_SHA" "$BYTES" >> "$GITHUB_STEP_SUMMARY"
+
+  preview-result:
+    needs: [preview-pending, compile-and-smoke]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/preview-comment.yml
+    with:
+      state: ${{ needs.compile-and-smoke.result }}
+      artifact-url: ${{ needs.compile-and-smoke.outputs.artifact-url }}
+      artifact-name: ${{ needs.compile-and-smoke.outputs.artifact-name }}
+      archive-name: ${{ needs.compile-and-smoke.outputs.archive-name }}
+      size: ${{ needs.compile-and-smoke.outputs.size }}

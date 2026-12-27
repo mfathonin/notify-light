@@ -1,0 +1,110 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version in root Cargo.toml (for example 0.0.1)'
+        required: true
+        type: string
+      create_draft:
+        description: 'Create a draft GitHub release after verification (unchecked = dry run)'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    # Dispatch from main only; never publish from a PR or arbitrary branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Validate version and source
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+          CREATE_DRAFT: ${{ inputs.create_draft }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REQUESTED" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          actual="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+          [[ "$REQUESTED" == "$actual" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          tag="v$actual"
+          if [[ "$CREATE_DRAFT" == true ]]; then
+            # Query all releases (including drafts), fail on API errors.
+            existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')"
+            if grep -Fxq "$tag" <<< "$existing"; then
+              echo 'error: release already exists' >&2
+              exit 1
+            fi
+            existing_tag="$(git ls-remote --tags origin "refs/tags/$tag")"
+            [[ -z "$existing_tag" ]] || { echo 'error: tag already exists' >&2; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "name=notify-light-$tag-linux-amd64" >> "$GITHUB_OUTPUT"
+      - name: Select pinned toolchain
+        run: rustup show
+      - name: Build optimized agent
+        run: cargo build --locked --release -p notify-light --target x86_64-unknown-linux-musl
+      - name: CLI smoke check
+        run: bash scripts/cli-smoke.sh "$PWD/target/x86_64-unknown-linux-musl/release/notify-light"
+      - name: Package release
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+        run: bash scripts/package-agent.sh target/x86_64-unknown-linux-musl/release/notify-light release "$NAME" dist
+      - name: Attest release archive and checksums
+        if: inputs.create_draft
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+      - name: Verify attested assets
+        if: inputs.create_draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.version.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for asset in "dist/$NAME.tar.gz" dist/SHA256SUMS; do
+            gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          done
+      - name: Create draft release
+        if: inputs.create_draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NAME: ${{ steps.version.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "dist/$NAME.tar.gz" dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --draft --generate-notes \
+            --notes "Development release. Review verification results and installation readiness before publishing."
+      - name: Release summary
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          NAME: ${{ steps.version.outputs.name }}
+          CREATE_DRAFT: ${{ inputs.create_draft }}
+        run: |
+          printf '### Release build %s\n\n- Source: `%s`\n- Archive: %s bytes\n- Create draft: %s\n' "$TAG" "$GITHUB_SHA" "$(stat -c%s "dist/$NAME.tar.gz")" "$CREATE_DRAFT" >> "$GITHUB_STEP_SUMMARY"
