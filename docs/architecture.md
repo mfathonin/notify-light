@@ -28,7 +28,7 @@ Per-device color calibration is a planned local rendering stage, independent of 
 
 OpenRGB can be initialized once, then suspended while idle where validated. Resume before SDK commands; a TCP connection cannot itself resume a suspended server. Keep one serialized writer per controller, coalesce redundant frames, prefer hardware-native effects, and support on-demand/terminated fallback. Verify same-PID resume, breathing, physical frame rate and idle residency before promising a warm-standby policy. Recover safely from errors and stale hardware handles, and do not leave a suspended process blocking shutdown. Bind OpenRGB to loopback; do not expose its SDK directly.
 
-## Installation (accepted direction)
+## Installation
 
 Cloud-built native Linux AMD64 executable first. For the independent installer, use /opt/notify-light/versions/<version>/notify-light and an atomic current symlink; link /usr/local/bin/notify-light to current/notify-light. Package manager distributions should instead follow their own paths (typically /usr/bin). Use /etc/notify-light for configuration, /var/lib/notify-light for persistent state and /run/notify-light for ephemeral runtime resources. Use journald on systemd. An on-demand agent is preferred initially; install service units only when necessary, never modify existing RGB settings implicitly. Retain current and previous versions by default; preserve configuration and persistent state, and verify state-schema compatibility before rollback. Do not auto-update by default. Avoid conflicting standalone and package-managed installations. Apply least privileges and narrowly scoped hardware/process control; no broad root network listener.
 
