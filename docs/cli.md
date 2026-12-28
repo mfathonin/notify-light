@@ -1,6 +1,6 @@
 # CLI reference
 
-The CLI foundation uses a single native executable, `notify-light`. The standalone installer will optionally add `nlight` as a symlink, skipping any existing unrelated command. The shorthand is not installed by Cargo. Use the canonical name in automation.
+The CLI foundation uses a single native executable, `notify-light`. The standalone installer optionally adds `nlight` as a symlink, skipping any existing unrelated command. The shorthand is not installed by Cargo. Use the canonical name in automation.
 
 ## Module organization
 

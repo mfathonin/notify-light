@@ -1,0 +1,128 @@
+# Standalone installation and lifecycle
+
+The agent foundation targets Linux AMD64 (x86_64). The installer is a standalone POSIX shell script using GNU/Linux utilities. It installs a native binary and does not install OpenRGB, configure LEDs, create service units, or start an agent. All versions before v1.0 are experimental.
+
+The first signed release and public distribution endpoint are pending. The examples below describe the intended installation procedure once a published release exists. Preview artifacts are outside the installer's trust contract; preview installation is planned for v0.3.
+
+## Prerequisites
+
+- Linux AMD64, a trusted POSIX shell and compatible Linux utilities. GNU tools are supported; BusyBox commands are accepted if they implement the required options and semantics.
+- For installation/upgrade: curl with HTTPS support, OpenSSL, CA certificates, tar, and the local integrity/filesystem utilities reported by preflight. No GitHub account, GitHub CLI or jq.
+- Root only for system installation. The installer never invokes sudo or installs missing prerequisites.
+
+Run an independent, local prerequisite check before downloading:
+
+```sh
+sh install.sh check --user
+# On a server, run as root or explicitly elevate:
+sudo sh install.sh check --system
+```
+
+The normal installer runs the same preflight before resolving/downloading a release or changing managed files. It reports all missing command groups and their purposes, tests available critical capabilities in a temporary directory (filesystem inspection, atomic link/version moves, file locking and archive extraction), and recommends packages for Alpine, Debian/Ubuntu/Proxmox, Fedora/RHEL derivatives and Arch. For an unknown distribution, it reports package names without guessing a command. Commands are suggestions only. POSIX shell and a usable temporary directory are assumed. Common CA bundle locations are checked advisorially; actual HTTPS always enforces certificate validation, including custom trust stores. Preflight also validates curl's HTTPS support and OpenSSL command availability without contacting a server.
+
+The check action uses installation prerequisites and validates existing scope directories. It does not contact GitHub, inspect the release signing key, execute an agent, or create installation directories. Successful prerequisite checks do not imply release availability or hardware access. Status, rollback and uninstall skip the network/signature requirements; all use the applicable local utilities and isolated lock probe.
+
+Examples when only OpenSSL is missing (run with appropriate privileges):
+
+| Distribution | Suggested command |
+|---|---|
+| Alpine | `apk add openssl` |
+| Debian/Ubuntu/Proxmox | `apt install openssl` |
+| Fedora/RHEL derivatives | `dnf install openssl` |
+| Arch | `pacman -S openssl` |
+
+On minimal Alpine, some BusyBox utilities may not support the required options. If the capability check identifies an incompatible implementation, install only the indicated replacement, such as `coreutils`, `tar` or `flock`. A tar implementation that uses external gzip may also need the `gzip` package; the compressed archive probe reports it when necessary. A full GNU toolchain is not required if the existing commands pass. Distribution suggestions are not a claim of native end-to-end validation on every distribution; see PR acceptance evidence and the release validation status.
+
+## Download and install
+
+Download and inspect the installer from the repository's tagged source after that version is published:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh -o install.sh
+sh install.sh --help
+sudo sh install.sh --system --version 0.0.1
+```
+
+The planned convenience URL is `https://projects.nararya.id/notify-light/install.sh`. It is not deployed by the repository. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
+
+Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. Only official signed releases are supported; draft assets are not publicly accessible.
+
+Once the endpoint and first signed release exist:
+
+```sh
+curl -fsSL https://projects.nararya.id/notify-light/install.sh | sh
+```
+
+Root defaults to system scope; a non-root caller without an explicit scope chooses system, user or cancel via the controlling terminal (not the script's stdin). Selecting system without root prints instructions and stops without making changes. Without a controlling terminal, non-root callers must explicitly specify a scope. Explicit options never prompt; conflicting scopes are rejected.
+
+| Scope | Version root | Binary directory |
+|---|---|---|
+| `--system` (root) | /opt/notify-light | /usr/local/bin |
+| `--user` (non-root) | ~/.local/opt/notify-light | ~/.local/bin |
+| `--prefix DIRECTORY` | DIRECTORY/notify-light | DIRECTORY/bin |
+
+```sh
+# Explicit user choice for automation or personal installation.
+sh install.sh --user
+sh install.sh status --user
+# Explicit system choice when elevated access is intentional.
+sudo sh install.sh --system
+```
+
+Scopes apply to all lifecycle actions. Root cannot use --user; run as the intended user. The prefix must already exist, be owned by the caller and not be group/world writable. User scope requires an owned home and real, privately writable managed directories. The installer reports PATH guidance but never edits shell startup files.
+
+## Layout and lifecycle
+
+```text
+/opt/notify-light/
+  .managed
+  .lock
+  versions/
+    v0.0.1/
+      notify-light
+      LICENSE
+      BUILD.json
+      .binary-sha256
+  current -> versions/v0.0.1
+  previous -> versions/<prior-version>   (after a successful switch)
+/usr/local/bin/notify-light -> /opt/notify-light/current/notify-light
+/usr/local/bin/nlight -> /usr/local/bin/notify-light   (optional)
+```
+
+The canonical executable is `notify-light`. An unrelated command, file or symbolic link is never overwritten. The optional alias is skipped on collision; use `--no-alias` to omit or remove only the managed alias.
+
+Keep a copy of the installer for offline lifecycle operations. Execute the saved script using the same privileges and installation prefix:
+
+```sh
+sudo sh install.sh status
+sudo sh install.sh upgrade
+sudo sh install.sh upgrade --version 0.0.2
+sudo sh install.sh rollback
+sudo sh install.sh rollback --version 0.0.1
+sudo sh install.sh uninstall
+```
+
+Upgrade performs the same verification as a fresh install. Verified assets are staged in a temporary directory on the installation filesystem; existing version directories cannot silently be replaced by differing binaries. Activation atomically switches the current symlink. A failed download or verification leaves the active version intact. A serialized lifecycle lock protects concurrent installer operations. A power loss between changing the previous and current links may leave the previous pointer redundant, in which case use an explicit installed version for rollback. Installed versions are retained until explicit uninstall; automated pruning is deferred. The prior binary is checked against its recorded local digest before use. Configuration and application state are not migrated by this version of the installer.
+
+Uninstall removes the managed command and alias links, version binaries and current/previous links. It preserves unrelated links, `/etc/notify-light`, `/var/lib/notify-light`, existing services, OpenRGB configuration and the small managed directory/lock marker. It is safe to repeat. No uninstall option deletes application configuration or data.
+
+For a private installation without root, create a directory owned by the calling user and pass the same prefix to every lifecycle operation:
+
+```sh
+mkdir -m 700 "$HOME/.local/notify-light-install"
+sh install.sh install --prefix "$HOME/.local/notify-light-install"
+```
+
+This creates `DIRECTORY/notify-light` and `DIRECTORY/bin`. Add the bin directory to PATH yourself if desired. Use an administrator-controlled path for elevated operations and avoid writable shared ancestors.
+
+## Trust and failure behavior
+
+1. Resolve the selected numeric tag via the public latest-release redirect or explicit version; use HTTPS only and restrict redirects to HTTPS.
+2. Download the version-specific AMD64 archive, SHA256SUMS and SHA256SUMS.sig from the fixed repository.
+3. Verify the manifest with OpenSSL and the project public key embedded in the trusted installer. Require the exact archive name and SHA-256 hash.
+4. Enforce the expected archive members and regular-file types. BUILD.json is authenticated within the archive; its channel, source and target are validated by the signing workflow rather than parsed on the host. The release workflow independently verifies GitHub provenance against the main source commit before signing.
+5. Check the executable version before staging. For later local activation, verify the recorded local binary hash and version again.
+
+There is no skip-verification option or fallback to unsigned assets. A missing or unconfigured public key, unavailable release, invalid signature, dependency failure or checksum mismatch stops installation before creating installation directories. A failed verification cannot switch the active executable. Local status, rollback and uninstall need no network or OpenSSL. The recorded local digest checks corruption of already verified installations; root or the prefix owner remains trusted.
+
+The signing key must be provisioned before the first official release (see [release signing](delivery.md#release-signing)). The public key is currently an explicit unconfigured placeholder; draft publication and public installation fail closed until provisioned. Validate installation against the first actual signed release before announcing the public endpoint as working. Manual fixtures are not evidence of actual GitHub release delivery.

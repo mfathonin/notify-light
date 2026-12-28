@@ -5,7 +5,7 @@ set -euo pipefail
 
 bin="${1:?pass the compiled executable path}"
 version="$("$bin" --version)"
-expected="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+expected="$(python3 .github/scripts/workspace-version.py)"
 [[ "$version" == "notify-light $expected" ]]
 [[ "$version" == "$("$bin" -v)" ]]
 

@@ -1,4 +1,5 @@
 use super::args::Command;
+use notify_light_core::config::DEFAULT_CONFIG_PATH;
 
 pub fn print_help(invocation: &str, command: Option<Command>) {
     if let Some(command) = command {
@@ -15,6 +16,6 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
     }
 
     println!(
-        "  -c, --config <PATH>  Configuration path [default: /etc/notify-light/config.toml]\n  --json               Output inspection report as JSON\n  --no-color           Disable terminal colors\n  -v, --version        Print version\n  -h, --help           Print help"
+        "  -c, --config <PATH>  Configuration path [default: {DEFAULT_CONFIG_PATH}]\n  --json               Output inspection report as JSON\n  --no-color           Disable terminal colors\n  -v, --version        Print version\n  -h, --help           Print help"
     );
 }

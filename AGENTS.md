@@ -2,6 +2,7 @@
 
 Read README.md, DESIGN.md, docs/architecture.md, docs/roadmap.md and applicable ADRs before changing behavior.
 
+- Keep public installation independent of developer credentials and tooling. Never invoke sudo, install dependencies, change shell startup files or activate services implicitly. Require verified release authenticity and integrity; fail closed.
 - Keep main reviewable; use focused branches and pull requests, conventional commits, and document trade-offs.
 - No private infrastructure identities, credentials, IP addresses, secrets, or personal configuration in this public repository.
 - Rust is the implementation language; frontend is minimal embedded HTML/CSS/JS. Do not introduce a mandatory frontend service or database broker.

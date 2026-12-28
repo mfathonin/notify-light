@@ -5,7 +5,7 @@ set -euo pipefail
 
 # Verify the requested version and the checked-out source.
 [[ "$REQUESTED" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-actual="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+actual="$(python3 .github/scripts/workspace-version.py)"
 [[ "$REQUESTED" == "$actual" ]]
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
 tag="v$actual"
