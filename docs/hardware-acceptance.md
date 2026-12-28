@@ -5,7 +5,8 @@ compatibility guarantee. Only explicitly selected zones are written.
 
 ## Prerequisites
 
-- Linux AMD64 preview or release containing SDK commands.
+- Linux AMD64 preview or release containing SDK commands. Interactive testing
+  requires a terminal and mounted procfs (to open independent nonblocking stdin).
 - A manually started OpenRGB SDK server bound to loopback, already configured
   with a linear 15-LED zone in Direct mode. SDK v3–5 compatibility is required.
 - No other RGB writer, hardware rescan or hotplug during the session.
@@ -34,6 +35,9 @@ OpenRGB in this increment. Do not expose the SDK port to the network.
    nlight test --device 0 --zone 1
    ```
    In the tester, try each index 0–14, brightness 10% and 25%, and q.
+   Also type a partial command, press Ctrl+D without Enter, then Ctrl+C.
+   The tester must exit and attempt to restore the idle frame without requiring
+   another keystroke.
 4. Compare the physical 0–100% sweep at requested rates 5, 15 and 30 FPS:
    ```sh
    nlight benchmark --device 0 --zone 1 --frames 40 --fps 5

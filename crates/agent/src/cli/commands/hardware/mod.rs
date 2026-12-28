@@ -89,16 +89,15 @@ fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
         return Ok(());
     }
 
+    let mut input = cancel::TerminalInput::open()?;
     let step = if options.direction == Direction::Forward { 1 } else { LED_COUNT - 1 };
     println!("LED tester — n: next, p: previous, 0–14: select, b PERCENT: brightness, q: quit");
     while !cancel::cancelled() {
         session.write(&test_frame(index, brightness))?;
         print!("LED {index:02} / {brightness}% > ");
         io::stdout().flush().map_err(|e| e.to_string())?;
-        while !cancel::cancelled() && !cancel::input_ready()? {}
+        let Some(line) = input.read_command()? else { break; };
         if cancel::cancelled() { break; }
-        let mut line = String::new();
-        if io::stdin().read_line(&mut line).map_err(|e| e.to_string())? == 0 { break; }
         let command = line.trim();
         match command {
             "q" => break,
