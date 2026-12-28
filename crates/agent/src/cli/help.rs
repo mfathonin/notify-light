@@ -17,7 +17,7 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
         ),
         None => println!(
             "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation only)\n  help     Show command help\n\nOptions:",
-            env!("CARGO_PKG_VERSION")
+            crate::build_info::version()
         ),
     }
 

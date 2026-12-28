@@ -8,6 +8,9 @@ REPO=mfathonin/notify-light
 ASSET_TARGET=linux-amd64
 action=install
 requested=
+pr=
+rollback_stable=false
+preview_helper=
 prefix=
 scope=
 alias_enabled=true
@@ -30,6 +33,8 @@ Usage: install.sh [check|install|upgrade|rollback|status|uninstall] [OPTIONS]
 
 Options:
   --version VERSION    Select a release (e.g. 0.0.1 or v0.0.1), or a local rollback target.
+  --pr NUMBER          Opt in to the latest successful current PR preview.
+  --stable             Roll back to the last locally verified stable release.
   --no-alias           Skip or remove the managed nlight alias on install/upgrade.
   --system             Install/manage system-wide (requires root).
   --user               Install/manage for the current non-root user.
@@ -38,9 +43,11 @@ Options:
   -h, --help           Show this help.
 
 Root defaults to system scope; other users must choose a scope interactively
-or specify one explicitly. No automatic sudo. Install/upgrade requires curl,
+or specify one explicitly. No automatic sudo. Signed install/upgrade requires curl,
 OpenSSL and compatible Linux utilities; no GitHub login, gh or jq. Run check
 to inspect local prerequisites. Local operations need no network or OpenSSL.
+PR previews require gh login, Python 3 and preview.py beside this installer.
+Previews are development builds, not signed releases; use only reviewed PRs.
 HELP
 }
 
@@ -110,6 +117,8 @@ esac
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --version) [ "$#" -ge 2 ] || die "--version requires a value"; [ -z "$requested" ] || die "duplicate --version"; [ -n "$2" ] || die "--version requires a value"; requested=$2; shift 2 ;;
+        --pr) [ "$#" -ge 2 ] || die "--pr requires a number"; [ -z "$pr" ] || die "duplicate --pr"; pr=$2; case "$pr" in ''|0*|*[!0-9]*) die "invalid PR number" ;; esac; shift 2 ;;
+        --stable) [ "$rollback_stable" = false ] || die "duplicate --stable"; rollback_stable=true; shift ;;
         --system) set_scope system; shift ;;
         --user) set_scope user; shift ;;
         --print-release-public-key) [ "$#" -eq 1 ] || die "key inspection takes no arguments"; release_public_key; exit 0 ;;
@@ -119,6 +128,13 @@ while [ "$#" -gt 0 ]; do
         *) die "unknown argument: $1" ;;
     esac
 done
+if [ -n "$pr" ]; then
+    case "$action" in check|install|upgrade) ;; *) die "--pr is only for check/install/upgrade" ;; esac
+    [ -z "$requested" ] || die "--pr and --version are mutually exclusive"
+fi
+if [ "$rollback_stable" = true ]; then
+    [ "$action" = rollback ] && [ -z "$requested" ] || die "--stable is only for rollback without --version"
+fi
 case "$action" in
     check|status|uninstall) [ -z "$requested" ] || die "--version is not applicable to $action" ;;
     rollback) [ "$alias_enabled" = true ] || die "--no-alias is only for install/upgrade" ;;
@@ -290,14 +306,19 @@ preflight() {
         require_group 'Atomic version switching' coreutils mkdir ln mv rmdir
     fi
     if [ "$needs_release" = true ]; then
-        require_group 'HTTPS release download' curl curl
-        require_group 'Release signature verification' openssl openssl
-        require_group 'Archive inspection and extraction' tar tar
-        require_group 'Archive member validation' coreutils sort
-        require_group 'Archive entry type validation' gawk awk
+        if [ -n "$pr" ]; then
+            require_group 'Authenticated GitHub preview download' gh gh
+            require_group 'Preview metadata and archive validation' python3 python3
+        else
+            require_group 'HTTPS release download' curl curl
+            require_group 'Release signature verification' openssl openssl
+            require_group 'Archive inspection and extraction' tar tar
+            require_group 'Archive member validation' coreutils sort
+            require_group 'Archive entry type validation' gawk awk
+            report_ca_store
+        fi
         require_group 'Installation layout inspection' findutils find
         require_group 'Version staging and executable permissions' coreutils install chmod
-        report_ca_store
     fi
 
     # Run each independent probe if its own tools exist, even if another
@@ -326,7 +347,7 @@ preflight() {
                 printf '  OK       Atomic symlink and directory replacement\n'
             fi
         fi
-        if [ "$needs_release" = true ] && commands_available mkdir tar; then
+        if [ "$needs_release" = true ] && [ -z "$pr" ] && commands_available mkdir tar; then
             if ! probe_archive >/dev/null 2>&1; then
                 if ! commands_available gzip; then
                     capability_failed 'compressed tar support (gzip unavailable)' gzip
@@ -340,7 +361,7 @@ preflight() {
         rm -rf -- "$probe_dir"
         probe_dir=
     fi
-    if [ "$needs_release" = true ]; then
+    if [ "$needs_release" = true ] && [ -z "$pr" ]; then
         if commands_available curl grep; then
             if ! ( curl_info=$(curl -q --proto '=https' --proto-redir '=https' --version) &&
                 printf '%s\n' "$curl_info" | grep -Eq '^Protocols:.* https( |$)' ) >/dev/null 2>&1; then
@@ -383,6 +404,13 @@ esac
 info "scope: $scope"
 info "platform: $ASSET_TARGET"
 preflight
+if [ -n "$pr" ]; then
+    [ -f "$0" ] || die "preview requires a downloaded installer with preview.py beside it (not piped to sh)"
+    case "$0" in */*) preview_helper=${0%/*}/preview.py ;; *) preview_helper=./preview.py ;; esac
+    [ -f "$preview_helper" ] || die "preview.py missing; download both scripts from the same reviewed revision"
+    GH_PROMPT_DISABLED=1 gh auth status --hostname github.com >/dev/null 2>&1 || die "preview requires GitHub authentication for this user: gh auth login"
+    info "WARNING: PR #$pr is an opt-in development build, not a signed release"
+fi
 case "$scope" in
     prefix)
         case "$prefix" in /*) ;; *) die "--prefix must be an absolute path" ;; esac
@@ -419,6 +447,13 @@ normalize_version() {
     case "$value" in ''|*[!0-9.]*) return 1 ;; esac
     printf '%s\n' "$value" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || return 1
     printf 'v%s\n' "$value"
+}
+normalize_tag() {
+    case "$1" in
+        pr*) printf '%s\n' "$1" | grep -Eq '^pr[1-9][0-9]*-[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$' || return 1
+             printf '%s\n' "$1" ;;
+        *) normalize_version "$1" ;;
+    esac
 }
 if [ -n "$requested" ]; then
     requested=$(normalize_version "$requested") || die "expected a numeric version such as 0.0.1"
@@ -489,8 +524,9 @@ selected() (
     target=$(readlink -- "$path")
     case "$target" in versions/*) ;; *) die "unexpected target for $path" ;; esac
     version=${target#versions/}
-    tag=$(normalize_version "$version") || die "invalid target for $path"
+    tag=$(normalize_tag "$version") || die "invalid target for $path"
     [ "$version" = "$tag" ] || die "invalid target for $path"
+    if [ "$1" = stable ]; then case "$tag" in v*) ;; *) die "invalid stable link" ;; esac; fi
     printf '%s\n' "$tag"
 )
 
@@ -499,7 +535,7 @@ digest() {
     printf '%s\n' "${output%% *}"
 }
 
-verify_local() {
+verify_local() (
     dir=$versions/$1
     trusted_directory "$dir"
     regular_owned_file "$dir/notify-light"
@@ -508,8 +544,21 @@ verify_local() {
     actual=$(digest "$dir/notify-light") || die "cannot hash installed binary"
     [ "$actual" = "$(cat "$dir/.binary-sha256")" ] || die "installed binary integrity check failed"
     installed_version=$("$dir/notify-light" --version) || die "installed executable failed"
-    [ "$installed_version" = "notify-light ${1#v}" ] || die "installed version mismatch"
-}
+    case "$1" in
+        pr*)
+            regular_owned_file "$dir/.binary-version"
+            expected=$(cat "$dir/.binary-version")
+            identity=${1#pr}
+            number=${identity%%-*}
+            rest=${identity#*-}
+            source=${rest%%-*}
+            short=$(printf '%.12s' "$source")
+            printf '%s\n' "$expected" | grep -Eq "^notify-light (0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\+pr\.$number\.$short$" || die "invalid preview version metadata"
+            [ "$installed_version" = "$expected" ] || die "installed preview version mismatch"
+            ;;
+        *) [ "$installed_version" = "notify-light ${1#v}" ] || die "installed version mismatch" ;;
+    esac
+)
 
 # Atomic replacement in the same filesystem. Never overwrite an unmanaged entry.
 switch_link() {
@@ -543,12 +592,17 @@ activate() {
     if [ -n "$prior" ] && [ "$prior" != "$destination_tag" ]; then
         if (verify_local "$prior"); then
             switch_link previous "$prior"
+            case "$prior:$destination_tag" in v*:pr*) switch_link stable "$prior" ;; esac
         else
             info "previous active version failed verification; preserving existing rollback link"
         fi
     fi
     if ! exists "$canonical"; then ln -s "$managed_target" "$canonical"; fi
     switch_link current "$destination_tag"
+    case "$destination_tag" in
+        v*) if exists "$root/stable"; then switch_link stable "$destination_tag"; fi ;;
+        pr*) info "WARNING: active executable is a development preview" ;;
+    esac
     info "active version: $destination_tag"
 }
 
@@ -637,6 +691,18 @@ download_release() {
         die "downloaded binary version mismatch"
 }
 
+download_preview() {
+    work=$(mktemp -d)
+    python3 -I "$preview_helper" resolve "$pr" "$work"
+    tag=$(cat "$work/tag")
+    [ "$(normalize_tag "$tag")" = "$tag" ] || die "invalid preview identity"
+    case "$tag" in "pr$pr-"*) ;; *) die "preview identity mismatch" ;; esac
+    info "downloading PR #$pr preview"
+    python3 -I "$preview_helper" download "$pr" "$work"
+    expected=$(cat "$work/binary-version")
+    [ "$("$work/extracted/notify-light" --version)" = "$expected" ] || die "downloaded preview version mismatch"
+}
+
 store_release() {
     destination=$versions/$tag
     incoming_hash=$(digest "$work/extracted/notify-light")
@@ -651,6 +717,7 @@ store_release() {
     install -m 0755 "$work/extracted/notify-light" "$stage/notify-light"
     install -m 0644 "$work/extracted/LICENSE" "$stage/LICENSE"
     install -m 0644 "$work/extracted/BUILD.json" "$stage/BUILD.json"
+    if [ -n "$pr" ]; then install -m 0644 "$work/binary-version" "$stage/.binary-version"; fi
     printf '%s\n' "$incoming_hash" > "$stage/.binary-sha256"
     mv -T -- "$stage" "$destination"
     stage=
@@ -662,7 +729,11 @@ if [ "$action" = check ]; then
     for target in "$root" "$versions" "$bin"; do
         if exists "$target"; then trusted_directory "$target"; fi
     done
-    info "check complete; release key and availability not checked; no installation changes made"
+    if [ -n "$pr" ]; then
+        info "check complete; preview availability not checked; no installation changes made"
+    else
+        info "check complete; release key and availability not checked; no installation changes made"
+    fi
     exit 0
 fi
 
@@ -677,7 +748,7 @@ if [ "$action" = uninstall ] && ! exists "$root"; then
 fi
 # Authenticate the downloaded package before creating installation directories.
 case "$action" in
-    install|upgrade) download_release ;;
+    install|upgrade) if [ -n "$pr" ]; then download_preview; else download_release; fi ;;
 esac
 lock_layout
 case "$action" in
@@ -685,6 +756,7 @@ case "$action" in
         check_canonical
         selected current >/dev/null
         selected previous >/dev/null
+        selected stable >/dev/null
         store_release
         activate "$tag"
         configure_alias
@@ -698,7 +770,14 @@ case "$action" in
     rollback)
         check_canonical
         rollback_tag=$requested
-        if [ -z "$rollback_tag" ]; then rollback_tag=$(selected previous) || die "invalid previous link"; fi
+        current=$(selected current) || die "invalid current link"
+        if [ "$rollback_stable" = true ]; then
+            case "$current" in v*) rollback_tag=$current ;; *) rollback_tag=$(selected stable) || die "invalid stable link" ;; esac
+            [ -n "$rollback_tag" ] || die "no saved stable version; install a signed release"
+        elif [ -z "$rollback_tag" ]; then
+            rollback_tag=$(selected previous) || die "invalid previous link"
+        fi
+        case "$current:$rollback_tag" in v*:pr*) die "returning to a preview requires explicit --pr opt-in" ;; esac
         [ -n "$rollback_tag" ] || die "no previous installed version; specify --version"
         activate "$rollback_tag"
         ;;
@@ -707,14 +786,18 @@ case "$action" in
         previous=$(selected previous) || die "invalid previous link"
         info "current: ${current:-none}"
         info "previous: ${previous:-none}"
+        stable=$(selected stable) || die "invalid stable link"
+        if [ -n "$stable" ]; then info "last stable: $stable"; fi
+        case "$current" in pr*) info "WARNING: active executable is a development preview" ;; esac
         if [ -n "$current" ]; then verify_local "$current"; fi
         ;;
     uninstall)
         selected current >/dev/null
         selected previous >/dev/null
+        selected stable >/dev/null
         if owned_link "$alias_path" "$canonical"; then rm -- "$alias_path"; fi
         if owned_link "$canonical" "$managed_target"; then rm -- "$canonical"; fi
-        rm -f -- "$root/current" "$root/previous"
+        rm -f -- "$root/current" "$root/previous" "$root/stable"
         rm -rf -- "$versions"
         info "managed binaries removed; configuration and persistent data preserved"
         ;;

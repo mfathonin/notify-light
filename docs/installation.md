@@ -20,7 +20,7 @@ sudo sh install.sh check --system
 
 The normal installer runs the same preflight before resolving/downloading a release or changing managed files. It reports all missing command groups and their purposes, tests available critical capabilities in a temporary directory (filesystem inspection, atomic link/version moves, file locking and archive extraction), and recommends packages for Alpine, Debian/Ubuntu/Proxmox, Fedora/RHEL derivatives and Arch. For an unknown distribution, it reports package names without guessing a command. Commands are suggestions only. POSIX shell and a usable temporary directory are assumed. Common CA bundle locations are checked advisorially; actual HTTPS always enforces certificate validation, including custom trust stores. Preflight also validates curl's HTTPS support and OpenSSL command availability without contacting a server.
 
-The check action uses installation prerequisites and validates existing scope directories. It does not contact GitHub, inspect the release signing key, execute an agent, or create installation directories. Successful prerequisite checks do not imply release availability or hardware access. Status, rollback and uninstall skip the network/signature requirements; all use the applicable local utilities and isolated lock probe.
+For signed releases, the check action uses installation prerequisites and validates existing scope directories. It does not contact GitHub, inspect the release signing key, execute an agent, or create installation directories. Successful prerequisite checks do not imply release availability or hardware access. Status, rollback and uninstall skip the network/signature requirements; all use the applicable local utilities and isolated lock probe.
 
 Examples when only OpenSSL is missing (run with appropriate privileges):
 
@@ -47,7 +47,7 @@ sudo sh install.sh --system --version 0.0.1
 
 The public endpoint redirects to a reviewed, published installer revision. For a pinned direct download or independent comparison, use the [v0.0.1 tagged installer](https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh). The installer revision and the application release selected by `--version` are independent. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
 
-Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. Only official signed releases are supported; draft assets are not publicly accessible.
+Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. The default path accepts only official signed releases; draft assets are not publicly accessible. PR previews require explicit opt-in and follow a separate trust model.
 
 For a trusted installer endpoint, the one-line convenience command is:
 
@@ -106,7 +106,7 @@ sudo sh install.sh uninstall
 
 Upgrade performs the same verification as a fresh install. Verified assets are staged in a temporary directory on the installation filesystem; existing version directories cannot silently be replaced by differing binaries. Activation atomically switches the current symlink. A failed download or verification leaves the active version intact. A serialized lifecycle lock protects concurrent installer operations. A power loss between changing the previous and current links may leave the previous pointer redundant, in which case use an explicit installed version for rollback. Installed versions are retained until explicit uninstall; automated pruning is deferred. The prior binary is checked against its recorded local digest before use. Configuration and application state are not migrated by this version of the installer.
 
-Uninstall removes the managed command and alias links, version binaries and current/previous links. It preserves unrelated links, `/etc/notify-light`, `/var/lib/notify-light`, existing services, OpenRGB configuration and the small managed directory/lock marker. It is safe to repeat. No uninstall option deletes application configuration or data.
+Uninstall removes the managed command and alias links, version binaries and current/previous/last-stable links. It preserves unrelated links, `/etc/notify-light`, `/var/lib/notify-light`, existing services, OpenRGB configuration and the small managed directory/lock marker. It is safe to repeat. No uninstall option deletes application configuration or data.
 
 For a private installation without root, create a directory owned by the calling user and pass the same prefix to every lifecycle operation:
 
@@ -128,3 +128,25 @@ This creates `DIRECTORY/notify-light` and `DIRECTORY/bin`. Add the bin directory
 There is no skip-verification option or fallback to unsigned assets. A missing or unconfigured public key, unavailable release, invalid signature, dependency failure or checksum mismatch stops installation before creating installation directories. A failed verification cannot switch the active executable. Local status, rollback and uninstall need no network or OpenSSL. The recorded local digest checks corruption of already verified installations; root or the prefix owner remains trusted.
 
 The installer embeds the project's public verification key (see [release signing](delivery.md#release-signing)). Draft creation additionally requires the matching private key in GitHub Actions; the signer checks the pair before creating a draft. No release may be installed until signed assets are published. See [public distribution verification](delivery.md#public-project-distribution) for actual release acceptance evidence. Manual fixtures are not evidence of actual GitHub release delivery.
+
+## Opt-in PR previews
+
+Development reviewers only. A preview is not a signed release. Review the exact PR changes and workflow before installation; use a disposable VM or isolated prefix, not a production host. The public endpoint still serves the v0.0.1 installer until a newer signed release is promoted; that installer does not understand preview directories. Keep the newer installer for **all** lifecycle operations after a preview has been activated.
+
+Download both `scripts/install.sh` and `scripts/preview.py` from the same reviewed, pinned revision (or use a trusted checkout). Do not pipe the installer to sh for preview installs. A preview additionally requires Python 3 and the GitHub CLI authenticated as the user running the installer. The signed-release path remains independent of gh and Python.
+
+```sh
+gh auth login --hostname github.com
+sh scripts/install.sh check --pr 9 --user
+sh scripts/install.sh install --pr 9 --user
+nlight -v
+sh scripts/install.sh upgrade --pr 9 --user
+sh scripts/install.sh status --user
+sh scripts/install.sh rollback --stable --user
+```
+
+The example PR number must be an open, non-draft, same-repository PR targeting main with a successful current CLI build created by the updated workflow. Closed, failed, stale, ambiguous and expired previews are rejected. The installer verifies GitHub's ZIP digest and artifact identity, archive checksum, bounded archive contents, build metadata and executable version before activation; this is not a release-signature check. GitHub and the reviewed PR/workflow are trusted. A preview executable runs with the invoking user's privileges. Do not forward personal GitHub credentials to root. System-scope preview installation requires separate authorized GitHub authentication for the executing root user; prefer a non-root review prefix.
+
+Preview directories use `pr<PR>-<full-merge-SHA>-<run-ID>-<attempt>`. Both commands point to the same current version. A preview reports `notify-light VERSION+pr.PR.SHORTSHA` with `-v` and warns on human-readable commands (stderr; JSON remains machine-readable). Every preview install/upgrade resolves and verifies the current artifact; no automatic preview updates occur.
+
+When switching from a signed release to a preview, the installer retains the last stable version locally. `rollback --stable` switches back without network access or GitHub credentials; an installation that has never had a signed release needs to install one first. Plain rollback selects the previous local version but cannot switch a signed release back to a preview without explicit PR opt-in. A normal install/upgrade without `--pr` always selects a signed release. Neither channel starts or restarts services.

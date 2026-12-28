@@ -110,6 +110,8 @@ Allow users to request logical colors, including neutral white, while each devic
 
 The calibration wizard should offer test colors, a reversible preview, reset, save/cancel and import/export. Make explicit that preview is approximate, and that visual matching is user-verified rather than a measured guarantee. Different devices can have different calibration profiles even when sharing a preset. Calibration must not require continuous updates at idle. The v0.1 prototype retains manual raw RGB values; the generalized calibration model and wizard are scheduled later.
 
+A PR preview executable embeds its preview identity in the version string and displays a concise development-build warning on stderr for human-readable CLI commands. Keep version output single-line and JSON free of decorative banners. Signed releases never show a preview warning.
+
 ## Design acceptance checklist
 
 - [ ] Works with keyboard, screen reader labels, zoom and reduced motion.

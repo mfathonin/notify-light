@@ -22,9 +22,12 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
         }
     };
 
+    if !json && !matches!(&action, Action::Version) {
+        crate::build_info::warn_if_preview();
+    }
     match action {
         Action::Version => {
-            println!("notify-light {}", env!("CARGO_PKG_VERSION"));
+            println!("notify-light {}", crate::build_info::version());
             ExitCode::SUCCESS
         }
         Action::Help(command) => {

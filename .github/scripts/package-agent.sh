@@ -35,7 +35,13 @@ fi
 
 # Verify the agent version against the workspace manifest.
 version="$(python3 .github/scripts/workspace-version.py)"
-[[ "$("$binary" --version)" == "notify-light $version" ]]
+expected_version=$version
+if [[ -n "${NOTIFY_LIGHT_PR:-}" ]]; then
+  [[ "$channel" == preview && "$NOTIFY_LIGHT_PR" =~ ^[1-9][0-9]*$ ]]
+  [[ "$NOTIFY_LIGHT_SOURCE_SHA" == "$GITHUB_SHA" ]]
+  expected_version="$version+pr.$NOTIFY_LIGHT_PR.${GITHUB_SHA:0:12}"
+fi
+[[ "$("$binary" --version)" == "notify-light $expected_version" ]]
 
 # Stage a stripped copy with the license and build metadata.
 mkdir -p "$dest"
@@ -43,7 +49,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 install -m 0755 "$binary" "$stage/notify-light"
 strip --strip-unneeded "$stage/notify-light"
-[[ "$("$stage/notify-light" --version)" == "notify-light $version" ]]
+[[ "$("$stage/notify-light" --version)" == "notify-light $expected_version" ]]
 cp LICENSE "$stage/LICENSE"
 export BUILD_VERSION="$version" BUILD_CHANNEL="$channel"
 python3 - "$stage/BUILD.json" <<'PY'
@@ -57,6 +63,7 @@ data = {
     "target": "x86_64-unknown-linux-musl",
     "source_sha": os.environ["GITHUB_SHA"],
     "pr_head_sha": os.environ.get("PR_HEAD_SHA") or None,
+    "pr_number": os.environ.get("NOTIFY_LIGHT_PR") or None,
     "run_id": os.environ["GITHUB_RUN_ID"],
     "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
 }

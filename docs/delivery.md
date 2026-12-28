@@ -16,7 +16,7 @@ cat BUILD.json
 ./notify-light doctor
 ```
 
-The checksum detects corruption, not publisher authenticity. Inspect the exact PR revision and workflow before executing a development build. Do not replace a production agent with a preview. Preview installation and rollback are v0.3 work. The first builds target Linux AMD64 only.
+The checksum detects corruption, not publisher authenticity. Inspect the exact PR revision and workflow before executing a development build. Use a disposable or dedicated review installation. Opt-in PR installation and stable rollback are part of v0.1; see [preview installation](installation.md#opt-in-pr-previews). The preview version includes PR number and the actual built commit's short SHA. GitHub artifact digest and metadata validation are not release signing. The first builds target Linux AMD64 only.
 
 ## Official release
 
@@ -97,4 +97,4 @@ Both installer downloads reported SHA-256 `e389c82e8af886c5ee761e8dda0867fd9cabe
 
 ## CI scope
 
-A single AMD64 build per PR, no nightly schedules, one three-day artifact per successful run, and the fixed essential smoke check. Only same-repository PRs receive write-token comments. Comment jobs use a sparse checkout of `.github/scripts/preview-comment.py` at the workflow revision without persisting checkout credentials. The build job uses a read-only token. Release workflow is independent and manually dispatched. Comprehensive tests, ARM64 and preview installation arrive in v0.3; server image publishing follows the server milestone.
+A single AMD64 build per PR, no nightly schedules, one three-day artifact per successful run, and the fixed essential smoke check. Only same-repository PRs receive write-token comments. Comment jobs use a sparse checkout of `.github/scripts/preview-comment.py` at the workflow revision without persisting checkout credentials. The build job uses a read-only token. Release workflow is independent and manually dispatched. Comprehensive tests and ARM64 arrive in v0.3; server image publishing follows the server milestone.
