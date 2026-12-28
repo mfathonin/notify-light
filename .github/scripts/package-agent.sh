@@ -25,9 +25,11 @@ if readelf -d "$binary" | grep -q '(NEEDED)'; then
   exit 1
 fi
 
+# Verify the agent version against the workspace manifest.
 version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 [[ "$("$binary" --version)" == "notify-light $version" ]]
 
+# Stage a stripped copy with the license and build metadata.
 mkdir -p "$dest"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -37,7 +39,10 @@ strip --strip-unneeded "$stage/notify-light"
 cp LICENSE "$stage/LICENSE"
 export BUILD_VERSION="$version" BUILD_CHANNEL="$channel"
 python3 - "$stage/BUILD.json" <<'PY'
-import json, os, sys
+import json
+import os
+import sys
+
 data = {
     "version": os.environ["BUILD_VERSION"],
     "channel": os.environ["BUILD_CHANNEL"],
@@ -51,5 +56,7 @@ with open(sys.argv[1], "w", encoding="utf-8") as output:
     json.dump(data, output, indent=2)
     output.write("\n")
 PY
+
+# Create the archive and verify the generated checksum.
 tar -C "$stage" -czf "$dest/$name.tar.gz" notify-light LICENSE BUILD.json
 (cd "$dest" && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum -c SHA256SUMS)

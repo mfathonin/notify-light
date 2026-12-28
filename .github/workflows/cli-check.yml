@@ -7,7 +7,7 @@ on:
       - Cargo.lock
       - rust-toolchain.toml
       - 'crates/**'
-      - 'scripts/**'
+      - '.github/scripts/**'
       - '.github/workflows/cli-check.yml'
       - '.github/workflows/preview-comment.yml'
       - '.github/workflows/release.yml'
@@ -51,7 +51,7 @@ jobs:
       - name: Build workspace
         run: cargo build --locked --workspace --target x86_64-unknown-linux-musl
       - name: CLI smoke check
-        run: bash scripts/cli-smoke.sh "$PWD/target/x86_64-unknown-linux-musl/debug/notify-light"
+        run: bash .github/scripts/cli-smoke.sh "$PWD/target/x86_64-unknown-linux-musl/debug/notify-light"
       - name: Package preview
         id: package
         shell: bash
@@ -64,7 +64,7 @@ jobs:
           if [[ -n "$PR_NUMBER" ]]; then
             name="notify-light-pr$PR_NUMBER-${GITHUB_SHA:0:12}-linux-amd64"
           fi
-          bash scripts/package-agent.sh target/x86_64-unknown-linux-musl/debug/notify-light preview "$name" dist
+          bash .github/scripts/package-agent.sh target/x86_64-unknown-linux-musl/debug/notify-light preview "$name" dist
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "archive=$name.tar.gz" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c%s "dist/$name.tar.gz")" >> "$GITHUB_OUTPUT"

@@ -50,4 +50,4 @@ The public umbrella is `projects.nararya.id`. The notify-light namespace is `htt
 
 ## CI scope
 
-A single AMD64 build per PR, no nightly schedules, one three-day artifact per successful run, and the fixed essential smoke check. Comment jobs execute no checked-out PR code; only same-repository PRs receive write-token comments. Release workflow is independent and manually dispatched. Comprehensive tests, ARM64 and preview installation arrive in v0.3; server image publishing follows the server milestone.
+A single AMD64 build per PR, no nightly schedules, one three-day artifact per successful run, and the fixed essential smoke check. Only same-repository PRs receive write-token comments. Comment jobs use a sparse checkout of `.github/scripts/preview-comment.py` at the workflow revision without persisting checkout credentials. The build job uses a read-only token. Release workflow is independent and manually dispatched. Comprehensive tests, ARM64 and preview installation arrive in v0.3; server image publishing follows the server milestone.

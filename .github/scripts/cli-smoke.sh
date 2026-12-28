@@ -1,20 +1,31 @@
 #!/usr/bin/env bash
+# Verify the essential CLI contracts of a prebuilt executable.
+
 set -euo pipefail
+
 bin="${1:?pass the compiled executable path}"
 version="$("$bin" --version)"
 expected="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 [[ "$version" == "notify-light $expected" ]]
 [[ "$version" == "$("$bin" -v)" ]]
+
+# Check help flag aliases.
 diff <("$bin" --help) <("$bin" -h)
 diff <("$bin" status --help) <("$bin" status -h)
+
+# Verify invocation through the optional nlight alias.
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 ln -s "$bin" "$temp/nlight"
 [[ "$("$temp/nlight" -v)" == "$version" ]]
 "$temp/nlight" -h | grep -F 'Usage: nlight'
+
+# Verify readable configuration and diagnostics.
 touch "$temp/config.toml"
 "$bin" status -c "$temp/config.toml" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["runtime"]=="not_implemented" and d["config"]["state"]=="readable" and not d["config"]["content_validated"]'
 "$bin" doctor --no-color -c "$temp/config.toml"
+
+# Capture expected failure exit codes before restoring fail-fast mode.
 set +e
 "$bin" status --config "$temp/missing.toml" --json >"$temp/report.json"
 missing=$?
