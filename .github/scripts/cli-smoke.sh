@@ -6,6 +6,9 @@ set -euo pipefail
 bin="${1:?pass the compiled executable path}"
 version="$("$bin" --version)"
 expected="$(python3 .github/scripts/workspace-version.py)"
+if [[ -n "${NOTIFY_LIGHT_PR:-}" ]]; then
+  expected="$expected+pr.$NOTIFY_LIGHT_PR.${NOTIFY_LIGHT_SOURCE_SHA:0:12}"
+fi
 [[ "$version" == "notify-light $expected" ]]
 [[ "$version" == "$("$bin" -v)" ]]
 

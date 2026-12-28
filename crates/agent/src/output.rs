@@ -25,7 +25,7 @@ pub fn print_report(
     if json {
         let mut report = format!(
             "{{\"schema_version\":1,\"command\":\"{}\",\"result\":\"{}\",\"version\":\"{}\",\"runtime\":\"not_implemented\",\"hardware\":\"not_checked\",\"config\":{{\"path\":{},\"state\":\"{}\",\"content_validated\":false}}",
-            command.name(), result, env!("CARGO_PKG_VERSION"),
+            command.name(), result, crate::build_info::version(),
             json_string(&config.path.to_string_lossy()), state.as_str()
         );
         if doctor {
@@ -45,7 +45,7 @@ pub fn print_report(
         && std::env::var_os("NO_COLOR").is_none()
         && std::env::var_os("TERM").as_deref() != Some(std::ffi::OsStr::new("dumb"));
 
-    println!("notify-light {} {}", env!("CARGO_PKG_VERSION"), command.name());
+    println!("notify-light {} {}", crate::build_info::version(), command.name());
     let tag = match result {
         "ok" => ("OK", "32"),
         "warning" => ("WARN", "33"),
