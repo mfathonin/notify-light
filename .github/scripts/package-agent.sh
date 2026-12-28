@@ -14,13 +14,21 @@ dest="${4:?output directory required}"
 [[ "${GITHUB_RUN_ID:?run ID required}" =~ ^[0-9]+$ ]]
 [[ "${GITHUB_RUN_ATTEMPT:?run attempt required}" =~ ^[0-9]+$ ]]
 
-# Fail closed if the target unexpectedly becomes dynamically linked.
-readelf -h "$binary" | grep -q 'Advanced Micro Devices X86-64'
-if readelf -l "$binary" | grep -q 'INTERP'; then
+# Inspect the ELF successfully before evaluating its architecture and linkage.
+# An inspection failure must not be mistaken for an absent interpreter or dependency.
+elf_header="$(LC_ALL=C readelf -h "$binary")"
+program_headers="$(LC_ALL=C readelf -l "$binary")"
+dynamic_section="$(LC_ALL=C readelf -d "$binary")"
+
+if ! grep -Fq 'Advanced Micro Devices X86-64' <<< "$elf_header"; then
+  echo 'error: binary is not AMD64' >&2
+  exit 1
+fi
+if grep -Fq 'INTERP' <<< "$program_headers"; then
   echo 'error: binary has a dynamic interpreter' >&2
   exit 1
 fi
-if readelf -d "$binary" | grep -q '(NEEDED)'; then
+if grep -Fq '(NEEDED)' <<< "$dynamic_section"; then
   echo 'error: binary has shared library dependencies' >&2
   exit 1
 fi

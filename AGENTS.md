@@ -23,3 +23,10 @@ Read README.md, DESIGN.md, docs/architecture.md, docs/roadmap.md and applicable 
 - Use Bash for internal shell automation and prefer POSIX shell for portable user-facing scripts. Prefer the Python standard library for structured data and API calls.
 - Group commands with whitespace and use comments for intent, assumptions and non-obvious behavior. Use a clear entry point for larger Python scripts and keep CI logs concise.
 - Keep the comment-writing job restricted to same-repository PRs. Check out only its Python script with credential persistence disabled and keep the build job read-only.
+
+## Code quality and review
+
+- Follow [docs/maintainability.md](docs/maintainability.md) for code organization, pragmatic DRY and SOLID, idiomatic implementation, AI-generated code review and measured optimization.
+- Review affected modules before implementation and changed code plus affected callers before merge. Review the relevant whole codebase before each milestone release and on meaningful complexity or performance triggers.
+- Fix introduced blocking defects before merge; record material deferred findings with evidence, impact and a target milestone. Keep unrelated refactors focused in separate PRs.
+- Keep the existing bounded CI/smoke scope before v0.3. Use manual review and focused checks for quality until formal automation is introduced.
