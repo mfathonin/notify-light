@@ -1,12 +1,13 @@
 # Roadmap
 
-All milestones are proposed development scope, not released functionality.
+Milestones describe development scope; consult release notes for shipped functionality. The v0.0.1 CLI and installer foundation has been published and the initial public distribution path verified.
 
 | Milestone | Scope |
 |---|---|
-| v0.0.x | Project docs, Rust workspace, lightweight compilation check, AMD64 MUSL preview artifacts, manual draft-release workflow, version-aware installer, manual smoke verification |
+| v0.0.x | Project docs, Rust workspace, lightweight compilation check, AMD64 MUSL preview artifacts, manual draft-release workflow, version-aware signed installer, branded distribution endpoint, manual smoke verification |
 | v0.1.0 | 15-LED ring reference prototype, OpenRGB SDK, suspend/resume, progress and completion effects, manual hardware acceptance |
 | v0.2.0 | Docker server, REST API, Gotify-compatible ingress, SQLite, enrollment, routing/priority |
+| v0.2.x | Installer and CLI output hierarchy, concise default summaries and opt-in diagnostic detail ([#6](https://github.com/mfathonin/notify-light/issues/6)) |
 | v0.3.0 | Formal unit/integration/installer testing, formatting/linting and regression checks, opt-in preview installation and stable rollback, mock backend, generic ring/linear/perimeter/single RGB layouts, per-device color-calibration model, WLED, ARM64, security checks |
 | v0.4.0 | Embedded web UI, Dark/Light/Auto appearance, resizable device cards, per-device color-calibration wizard, layout editor, preview, presets and routing |
 | v0.9.0 | Gotify subscriber, multi-device beta, security/recovery/upgrade verification and docs |

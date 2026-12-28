@@ -2,7 +2,7 @@
 
 A lightweight, power-aware, self-hosted visual notification platform for homelabs. Turn infrastructure events into customizable physical RGB notifications.
 
-**Status:** experimental CLI foundation; no installable release yet.
+**Status:** experimental CLI foundation; [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1) is available for Linux AMD64. No agent runtime or hardware control is implemented yet.
 
 ## Why
 
@@ -41,7 +41,20 @@ cargo run --locked -p notify-light -- doctor --json
 
 ## Installation
 
-The standalone installer is available in the source tree. A signed, published release and the public installer endpoint are still pending. See [installation and lifecycle](docs/installation.md) for prerequisites, paths, verification and manual recovery.
+Install the latest published signed release on Linux AMD64:
+
+```sh
+curl -fsSL https://projects.nararya.id/notify-light/install.sh | sh
+```
+
+The installer checks prerequisites, verifies release signatures and checksums, and installs versioned binaries. It never invokes sudo or installs dependencies automatically. For an inspect-before-execute procedure, explicit installation scopes, paths, offline lifecycle commands and recovery, see [installation and lifecycle](docs/installation.md).
+
+```sh
+nlight -v
+nlight doctor
+```
+
+The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service.
 
 ## License
 
