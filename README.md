@@ -56,7 +56,7 @@ nlight doctor
 
 The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service.
 
-For opt-in development builds from an open pull request, see [PR preview installation](docs/installation.md#opt-in-pr-previews). These builds require GitHub authentication and are not signed releases.
+For opt-in development builds from an open pull request, see [PR preview installation](docs/installation.md#opt-in-pr-previews). These builds require GitHub authentication and compatible unzip, but no Python, jq or companion script. They are not signed releases.
 
 ## License
 

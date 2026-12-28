@@ -57,6 +57,8 @@ import json
 import os
 import sys
 
+# Preview installation validates this canonical JSON format byte-for-byte.
+# Coordinate schema/format changes with scripts/installer/preview.sh.
 data = {
     "version": os.environ["BUILD_VERSION"],
     "channel": os.environ["BUILD_CHANNEL"],

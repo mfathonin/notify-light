@@ -18,6 +18,8 @@ cat BUILD.json
 
 The checksum detects corruption, not publisher authenticity. Inspect the exact PR revision and workflow before executing a development build. Use a disposable or dedicated review installation. Opt-in PR installation and stable rollback are part of v0.1; see [preview installation](installation.md#opt-in-pr-previews). The preview version includes PR number and the actual built commit's short SHA. GitHub artifact digest and metadata validation are not release signing. The first builds target Linux AMD64 only.
 
+The distributed installer remains a single generated POSIX script, built deterministically from source modules and checked within the existing jobs. See [installer maintenance](installation.md#standalone-installer-maintenance).
+
 ## Official release
 
 The root `Cargo.toml` workspace version is the single application version source; update `Cargo.lock` when changing it. The tagged version is `v<version>`. The manual Release workflow only runs its build job on main. Enter the numeric version from Cargo.toml. Leave Create draft unchecked for a dry run: compile, execute the same small smoke check, package, and report size without creating a tag or release or uploading intermediate artifacts. Once the installer is verified, check Create draft to attest the archive and checksum file, verify both against the release workflow, main ref and source commit, sign SHA256SUMS using the configured project key, then create an unpublished draft release pinned to the source SHA. Existing tags/releases are rejected; no clobber or auto-publish.

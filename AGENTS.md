@@ -21,7 +21,7 @@ Read README.md, DESIGN.md, docs/architecture.md, docs/roadmap.md and applicable 
 ## Automation and scripting
 
 - Keep workflow YAML focused on triggers, permissions, job dependencies and short commands. Put multi-step CI logic in `.github/scripts/` and user-facing tooling in `scripts/`.
-- Use Bash for internal shell automation and prefer POSIX shell for portable user-facing scripts. Prefer the Python standard library for structured data and API calls.
+- Use Bash for internal shell automation and prefer POSIX shell for portable user-facing scripts. Prefer the Python standard library for internal structured data and API calls; avoid adding interpreter dependencies on managed hosts. Maintain the installer modules under `scripts/installer/` and regenerate `scripts/install.sh` with `sh scripts/build-installer.sh`; the generated distribution must remain self-contained and safe when piped to sh.
 - Group commands with whitespace and use comments for intent, assumptions and non-obvious behavior. Use a clear entry point for larger Python scripts and keep CI logs concise.
 - Keep the comment-writing job restricted to same-repository PRs. Check out only its Python script with credential persistence disabled and keep the build job read-only.
 
