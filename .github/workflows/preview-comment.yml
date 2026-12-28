@@ -1,0 +1,50 @@
+name: Preview comment
+
+on:
+  workflow_call:
+    inputs:
+      state:
+        type: string
+        required: true
+      artifact-url:
+        type: string
+        default: ''
+      artifact-name:
+        type: string
+        default: ''
+      archive-name:
+        type: string
+        default: ''
+      size:
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  comment:
+    # Restrict the comment-writing token to same-repository PRs.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check out preview comment script
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/preview-comment.py
+          sparse-checkout-cone-mode: false
+      - name: Create or update preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STATE: ${{ inputs.state }}
+          ARTIFACT_URL: ${{ inputs.artifact-url }}
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          ARCHIVE_NAME: ${{ inputs.archive-name }}
+          BYTES: ${{ inputs.size }}
+        run: python3 .github/scripts/preview-comment.py

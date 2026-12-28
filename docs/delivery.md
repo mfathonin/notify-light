@@ -1,0 +1,53 @@
+# Builds, previews and releases
+
+## PR previews
+
+The CLI check uses the pinned toolchain in `rust-toolchain.toml` and builds once for `x86_64-unknown-linux-musl`. The existing small executable smoke check runs against that build. Package a stripped copy into one compressed artifact, with `SHA256SUMS` alongside the archive and `BUILD.json` inside it. The archive preserves executable permissions. No compilation intermediates are uploaded.
+
+Open or update a PR touching the workflow, scripts, toolchain or Rust workspace to generate a preview. Same-repository PRs receive a single bot comment updated for pending, successful and unsuccessful revisions; it identifies both the PR head and actual merge commit built. Superseded runs are cancelled and comment updates check the current PR head and run/attempt. External fork builds have read-only permissions, no comment-writing job, and a download link in the Actions summary when successful. For a branch build without a PR, dispatch CLI check on that branch after the workflow is on main. Artifacts expire after three days; regenerate by running the workflow again. GitHub authentication is required to download.
+
+Download the archive using the PR link or the command in the comment. Extract the Actions artifact ZIP if using a browser, then verify the enclosed archive in a separate temporary directory:
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf notify-light-*.tar.gz
+cat BUILD.json
+./notify-light -v
+./notify-light doctor
+```
+
+The checksum detects corruption, not publisher authenticity. Inspect the exact PR revision and workflow before executing a development build. Do not replace a production agent with a preview. Preview installation and rollback are v0.3 work. The first builds target Linux AMD64 only.
+
+## Official release
+
+The root `Cargo.toml` workspace version is the single application version source; update `Cargo.lock` when changing it. The tagged version is `v<version>`. The manual Release workflow only runs its build job on main. Enter the numeric version from Cargo.toml. Leave Create draft unchecked for a dry run: compile, execute the same small smoke check, package, and report size without creating a tag or release or uploading intermediate artifacts. Once the installer is verified, check Create draft to attest the archive and checksum file, verify both against the release workflow, main ref and source commit, then create an unpublished draft release pinned to the source SHA. Existing tags/releases are rejected; no clobber or auto-publish.
+
+Review the draft assets, source revision, attestation and installation readiness before publishing manually. If a draft creation partially fails, inspect and clean up the incomplete draft manually before retrying. Do not replace published release assets. Consider enabling immutable releases before the first publication.
+
+Distribution files:
+
+```text
+notify-light-v0.0.1-linux-amd64.tar.gz
+SHA256SUMS
+```
+
+Each archive contains the executable, LICENSE and BUILD.json. GitHub stores attestation records separately. A reviewer with GitHub CLI can verify a downloaded release archive using the actual source SHA from the release workflow:
+
+```sh
+sha256sum -c SHA256SUMS
+gh attestation verify notify-light-v0.0.1-linux-amd64.tar.gz \
+  --repo mfathonin/notify-light \
+  --signer-workflow mfathonin/notify-light/.github/workflows/release.yml \
+  --source-ref refs/heads/main \
+  --source-digest SOURCE_COMMIT_SHA
+```
+
+Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The installer must define a fail-closed trust mechanism before the first installable release; installer-side verification is handled in the installer milestone. No release is published by this workflow. All pre-1.0 versions are experimental.
+
+## Public project distribution
+
+The public umbrella is `projects.nararya.id`. The notify-light namespace is `https://projects.nararya.id/notify-light/`, with a future installer at `https://projects.nararya.id/notify-light/install.sh`. GitHub Releases remains the binary source. Cloudflare hosting, DNS and website deployment are separate work, and no domain endpoint is live by virtue of this document.
+
+## CI scope
+
+A single AMD64 build per PR, no nightly schedules, one three-day artifact per successful run, and the fixed essential smoke check. Only same-repository PRs receive write-token comments. Comment jobs use a sparse checkout of `.github/scripts/preview-comment.py` at the workflow revision without persisting checkout credentials. The build job uses a read-only token. Release workflow is independent and manually dispatched. Comprehensive tests, ARM64 and preview installation arrive in v0.3; server image publishing follows the server milestone.
