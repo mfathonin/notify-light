@@ -6,9 +6,32 @@ The first signed release and public distribution endpoint are pending. The examp
 
 ## Prerequisites
 
-- Linux AMD64, a trusted shell and GNU/Linux utilities (including coreutils, tar, find, awk, grep, sort and util-linux flock).
-- For installation/upgrade: curl, OpenSSL and the system's HTTPS CA certificates. No GitHub account, GitHub CLI or jq.
+- Linux AMD64, a trusted POSIX shell and compatible Linux utilities. GNU tools are supported; BusyBox commands are accepted if they implement the required options and semantics.
+- For installation/upgrade: curl with HTTPS support, OpenSSL, CA certificates, tar, and the local integrity/filesystem utilities reported by preflight. No GitHub account, GitHub CLI or jq.
 - Root only for system installation. The installer never invokes sudo or installs missing prerequisites.
+
+Run an independent, local prerequisite check before downloading:
+
+```sh
+sh install.sh check --user
+# On a server, run as root or explicitly elevate:
+sudo sh install.sh check --system
+```
+
+The normal installer runs the same preflight before resolving/downloading a release or changing managed files. It reports all missing command groups and their purposes, tests available critical capabilities in a temporary directory (filesystem inspection, atomic link/version moves, file locking and archive extraction), and recommends packages for Alpine, Debian/Ubuntu/Proxmox, Fedora/RHEL derivatives and Arch. For an unknown distribution, it reports package names without guessing a command. Commands are suggestions only. POSIX shell and a usable temporary directory are assumed. Common CA bundle locations are checked advisorially; actual HTTPS always enforces certificate validation, including custom trust stores. Preflight also validates curl's HTTPS support and OpenSSL command availability without contacting a server.
+
+The check action uses installation prerequisites and validates existing scope directories. It does not contact GitHub, inspect the release signing key, execute an agent, or create installation directories. Successful prerequisite checks do not imply release availability or hardware access. Status, rollback and uninstall skip the network/signature requirements; all use the applicable local utilities and isolated lock probe.
+
+Examples when only OpenSSL is missing (run with appropriate privileges):
+
+| Distribution | Suggested command |
+|---|---|
+| Alpine | `apk add openssl` |
+| Debian/Ubuntu/Proxmox | `apt install openssl` |
+| Fedora/RHEL derivatives | `dnf install openssl` |
+| Arch | `pacman -S openssl` |
+
+On minimal Alpine, some BusyBox utilities may not support the required options. If the capability check identifies an incompatible implementation, install only the indicated replacement, such as `coreutils`, `tar` or `flock`. A tar implementation that uses external gzip may also need the `gzip` package; the compressed archive probe reports it when necessary. A full GNU toolchain is not required if the existing commands pass. Distribution suggestions are not a claim of native end-to-end validation on every distribution; see PR acceptance evidence and the release validation status.
 
 ## Download and install
 
