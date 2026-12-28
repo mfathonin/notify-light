@@ -22,7 +22,7 @@ The checksum detects corruption, not publisher authenticity. Inspect the exact P
 
 The root `Cargo.toml` workspace version is the single application version source; update `Cargo.lock` when changing it. The tagged version is `v<version>`. The manual Release workflow only runs its build job on main. Enter the numeric version from Cargo.toml. Leave Create draft unchecked for a dry run: compile, execute the same small smoke check, package, and report size without creating a tag or release or uploading intermediate artifacts. Once the installer is verified, check Create draft to attest the archive and checksum file, verify both against the release workflow, main ref and source commit, sign SHA256SUMS using the configured project key, then create an unpublished draft release pinned to the source SHA. Existing tags/releases are rejected; no clobber or auto-publish.
 
-Review the draft assets, source revision, attestation and installation readiness before publishing manually. If a draft creation partially fails, inspect and clean up the incomplete draft manually before retrying. Do not replace published release assets. Consider enabling immutable releases before the first publication.
+Review the draft assets, source revision, attestation and installation readiness before publishing manually. If a draft creation partially fails, inspect and clean up the incomplete draft manually before retrying. Do not replace published release assets. Keep release immutability enabled; v0.0.1 was published with immutability enabled.
 
 Distribution files:
 
@@ -69,7 +69,31 @@ This trust model authenticates releases to the project signing key, not directly
 
 ## Public project distribution
 
-The public umbrella is `projects.nararya.id`. The notify-light namespace is `https://projects.nararya.id/notify-light/`, with a future installer at `https://projects.nararya.id/notify-light/install.sh`. GitHub Releases remains the binary source. Cloudflare hosting, DNS and website deployment are separate work, and no domain endpoint is live by virtue of this document.
+The public umbrella is `projects.nararya.id`. The official installer endpoint is `https://projects.nararya.id/notify-light/install.sh`. Cloudflare handles HTTPS and an exact-path Single Redirect (HTTP 302) to the raw installer at a published, immutable release tag. GitHub Releases remains the binary source. No Worker, origin server, tunnel, or separate artifact store is required. Other paths in the namespace are reserved for future use.
+
+The initial target is `https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh`. The installer revision and selected application version are independent. Do not redirect to a moving branch or unpublished revision. A 302 allows the target to be changed without intentionally establishing a permanent redirect.
+
+### Distribution release checklist
+
+- Publish only after maintainer review and signing/provenance checks.
+- Verify the signed release using the tagged installer before promoting an updated installer revision.
+- If the installer has changed, manually update the Cloudflare rule to the reviewed published tag. Keep the previous target for recovery. Do not grant CI DNS or Cloudflare credentials for this step.
+- Verify the HTTPS response and redirect target; download through both the official endpoint and the tagged GitHub URL and compare SHA-256 digests. Validate prerequisite checks and installation on a representative host.
+- If the endpoint or new installer fails acceptance, restore the previously verified installer target where compatible with the release signing key and distribution contract. Redirect rollback does not roll back already installed binaries; use the local lifecycle commands. Never disable signature verification.
+
+### Initial distribution acceptance
+
+Maintainer-reported native Alpine Linux AMD64 verification on 2026-12-28:
+
+| Check | Result |
+|---|---|
+| HTTPS endpoint | HTTP 302 to the v0.0.1 tagged installer |
+| Official endpoint vs tagged source | Matching SHA-256 digests |
+| Local `check` and `status` | Passed; v0.0.1 active |
+| Public one-line install | Successfully reinstalled v0.0.1 with release signature and checksum verification |
+| `nlight -v` | `notify-light 0.0.1` |
+
+Both installer downloads reported SHA-256 `e389c82e8af886c5ee761e8dda0867fd9cabebd0225066586f432eb4b7ea1fc6`. The [v0.0.1 release](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1) had previously been installed from its tagged source on the same platform. This is evidence of initial delivery, not native validation of all distributions, cross-version upgrade/rollback or hardware control.
 
 ## CI scope
 

@@ -2,7 +2,7 @@
 
 The agent foundation targets Linux AMD64 (x86_64). The installer is a standalone POSIX shell script using GNU/Linux utilities. It installs a native binary and does not install OpenRGB, configure LEDs, create service units, or start an agent. All versions before v1.0 are experimental.
 
-The first signed release and public distribution endpoint are pending. The examples below describe the intended installation procedure once a published release exists. Preview artifacts are outside the installer's trust contract; preview installation is planned for v0.3.
+The first signed release, [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1), and the public distribution endpoint are available. The initial endpoint and installation were validated on Alpine Linux AMD64. Preview artifacts are outside the installer's trust contract; preview installation is planned for v0.3.
 
 ## Prerequisites
 
@@ -10,7 +10,7 @@ The first signed release and public distribution endpoint are pending. The examp
 - For installation/upgrade: curl with HTTPS support, OpenSSL, CA certificates, tar, and the local integrity/filesystem utilities reported by preflight. No GitHub account, GitHub CLI or jq.
 - Root only for system installation. The installer never invokes sudo or installs missing prerequisites.
 
-Run an independent, local prerequisite check before downloading:
+After saving the installer (see [download and install](#download-and-install)), run an independent, local prerequisite check before downloading release assets:
 
 ```sh
 sh install.sh check --user
@@ -35,19 +35,21 @@ On minimal Alpine, some BusyBox utilities may not support the required options. 
 
 ## Download and install
 
-Download and inspect the installer from the repository's tagged source after that version is published:
+Download and inspect the installer from the official endpoint before executing it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh -o install.sh
+curl -fsSL https://projects.nararya.id/notify-light/install.sh -o install.sh
+# Review the downloaded script before executing it.
+cat install.sh
 sh install.sh --help
 sudo sh install.sh --system --version 0.0.1
 ```
 
-The planned convenience URL is `https://projects.nararya.id/notify-light/install.sh`. It is not deployed by the repository. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
+The public endpoint redirects to a reviewed, published installer revision. For a pinned direct download or independent comparison, use the [v0.0.1 tagged installer](https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh). The installer revision and the application release selected by `--version` are independent. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
 
 Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. Only official signed releases are supported; draft assets are not publicly accessible.
 
-Once the endpoint and first signed release exist:
+For a trusted installer endpoint, the one-line convenience command is:
 
 ```sh
 curl -fsSL https://projects.nararya.id/notify-light/install.sh | sh
@@ -125,4 +127,4 @@ This creates `DIRECTORY/notify-light` and `DIRECTORY/bin`. Add the bin directory
 
 There is no skip-verification option or fallback to unsigned assets. A missing or unconfigured public key, unavailable release, invalid signature, dependency failure or checksum mismatch stops installation before creating installation directories. A failed verification cannot switch the active executable. Local status, rollback and uninstall need no network or OpenSSL. The recorded local digest checks corruption of already verified installations; root or the prefix owner remains trusted.
 
-The signing key must be provisioned before the first official release (see [release signing](delivery.md#release-signing)). The installer embeds the project's public verification key. Draft creation additionally requires the matching private key in GitHub Actions; the signer checks the pair before creating a draft. No release may be installed until signed assets are published. Validate installation against the first actual signed release before announcing the public endpoint as working. Manual fixtures are not evidence of actual GitHub release delivery.
+The installer embeds the project's public verification key (see [release signing](delivery.md#release-signing)). Draft creation additionally requires the matching private key in GitHub Actions; the signer checks the pair before creating a draft. No release may be installed until signed assets are published. See [public distribution verification](delivery.md#public-project-distribution) for actual release acceptance evidence. Manual fixtures are not evidence of actual GitHub release delivery.
