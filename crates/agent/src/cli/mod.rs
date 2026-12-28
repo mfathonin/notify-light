@@ -31,7 +31,8 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
             help::print_help(&invocation, command);
             ExitCode::SUCCESS
         }
-        Action::Inspect(Command::Status) => commands::status::run(config, json, no_color),
-        Action::Inspect(Command::Doctor) => commands::doctor::run(config, json, no_color),
+        Action::Status => commands::status::run(config, json, no_color),
+        Action::Doctor => commands::doctor::run(config, json, no_color),
+        Action::Preview(preview) => commands::preview::run(preview, json),
     }
 }

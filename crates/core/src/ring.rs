@@ -1,0 +1,96 @@
+//! Hardware-independent rendering for the initial reference ring.
+
+pub const LED_COUNT: usize = 15;
+pub const START_OFFSET: usize = 1;
+const IDLE: Rgb = Rgb(0xB7, 0x97, 0x2D);
+const ACTIVE: Rgb = Rgb(0x25, 0x63, 0xEB);
+const BASE_BRIGHTNESS: f64 = 0.43;
+const HALF_BOUNDARY_OPACITY: f64 = 0.60;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rgb(pub u8, pub u8, pub u8);
+
+impl Rgb {
+    fn blend(self, target: Self, alpha: f64) -> Self {
+        let channel = |base: u8, next: u8| {
+            (f64::from(base) + (f64::from(next) - f64::from(base)) * alpha).round() as u8
+        };
+        Self(channel(self.0, target.0), channel(self.1, target.1), channel(self.2, target.2))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Forward,
+    Reverse,
+}
+
+impl Direction {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Forward => "forward",
+            Self::Reverse => "reverse",
+        }
+    }
+}
+
+/// A validated, determinate progress value; zero is active, not idle.
+#[derive(Clone, Copy, Debug)]
+pub struct Progress(f64);
+
+impl Progress {
+    pub fn from_percent(value: f64) -> Option<Self> {
+        if (0.0..=100.0).contains(&value) {
+            Some(Self(if value == 0.0 { 0.0 } else { value }))
+        } else {
+            None
+        }
+    }
+
+    pub fn percent(self) -> f64 {
+        self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum RingState {
+    Idle,
+    Progress(Progress, Direction),
+}
+
+impl RingState {
+    pub fn render(self) -> [Rgb; LED_COUNT] {
+        match self {
+            Self::Idle => idle_frame(),
+            Self::Progress(progress, direction) => progress_frame(progress, direction),
+        }
+    }
+}
+
+fn idle_frame() -> [Rgb; LED_COUNT] {
+    [IDLE; LED_COUNT]
+}
+
+fn progress_frame(progress: Progress, direction: Direction) -> [Rgb; LED_COUNT] {
+    let base = Rgb(0, 0, 0).blend(IDLE, BASE_BRIGHTNESS);
+    let filled = progress.percent() / 100.0 * LED_COUNT as f64;
+    let mut frame = [base; LED_COUNT];
+
+    for step in 0..LED_COUNT {
+        let coverage = (filled - step as f64).clamp(0.0, 1.0);
+        // Interpret the reference 60% blend as the midpoint of a continuous
+        // curve: no sudden jump in opacity when a fractional LED becomes full.
+        let opacity = if coverage <= 0.5 {
+            coverage * 2.0 * HALF_BOUNDARY_OPACITY
+        } else {
+            HALF_BOUNDARY_OPACITY + (coverage - 0.5) * 2.0 * (1.0 - HALF_BOUNDARY_OPACITY)
+        };
+        let index = match direction {
+            Direction::Forward => (START_OFFSET + step) % LED_COUNT,
+            Direction::Reverse => (START_OFFSET + LED_COUNT - step) % LED_COUNT,
+        };
+        frame[index] = base.blend(ACTIVE, opacity);
+    }
+
+    frame
+}
