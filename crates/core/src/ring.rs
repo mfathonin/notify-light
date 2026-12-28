@@ -5,7 +5,7 @@ pub const START_OFFSET: usize = 1;
 const IDLE: Rgb = Rgb(0xB7, 0x97, 0x2D);
 const ACTIVE: Rgb = Rgb(0x25, 0x63, 0xEB);
 const BASE_BRIGHTNESS: f64 = 0.43;
-const HALF_BOUNDARY_OPACITY: f64 = 0.60;
+const BOUNDARY_OPACITY: f64 = 0.60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rgb(pub u8, pub u8, pub u8);
@@ -75,15 +75,23 @@ fn progress_frame(progress: Progress, direction: Direction) -> [Rgb; LED_COUNT] 
     let base = Rgb(0, 0, 0).blend(IDLE, BASE_BRIGHTNESS);
     let filled = progress.percent() / 100.0 * LED_COUNT as f64;
     let mut frame = [base; LED_COUNT];
+    // Keep the starting edge soft until the final LED closes the ring.
+    let closure = (filled - (LED_COUNT - 1) as f64).clamp(0.0, 1.0);
+    let start_opacity = BOUNDARY_OPACITY + closure * (1.0 - BOUNDARY_OPACITY);
 
     for step in 0..LED_COUNT {
         let coverage = (filled - step as f64).clamp(0.0, 1.0);
         // Interpret the reference 60% blend as the midpoint of a continuous
         // curve: no sudden jump in opacity when a fractional LED becomes full.
         let opacity = if coverage <= 0.5 {
-            coverage * 2.0 * HALF_BOUNDARY_OPACITY
+            coverage * 2.0 * BOUNDARY_OPACITY
         } else {
-            HALF_BOUNDARY_OPACITY + (coverage - 0.5) * 2.0 * (1.0 - HALF_BOUNDARY_OPACITY)
+            BOUNDARY_OPACITY + (coverage - 0.5) * 2.0 * (1.0 - BOUNDARY_OPACITY)
+        };
+        let opacity = if step == 0 {
+            opacity.min(start_opacity)
+        } else {
+            opacity
         };
         let index = match direction {
             Direction::Forward => (START_OFFSET + step) % LED_COUNT,
