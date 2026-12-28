@@ -8,6 +8,7 @@ on:
       - rust-toolchain.toml
       - 'crates/**'
       - '.github/scripts/**'
+      - 'scripts/**'
       - '.github/workflows/cli-check.yml'
       - '.github/workflows/preview-comment.yml'
       - '.github/workflows/release.yml'

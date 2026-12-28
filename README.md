@@ -37,11 +37,11 @@ cargo run --locked -p notify-light -- status
 cargo run --locked -p notify-light -- doctor --json
 ```
 
-`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The future installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes.
+`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The standalone installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes.
 
 ## Installation
 
-Not yet available. The first milestone is a cloud-built Linux AMD64 binary and version-aware installer. No deployment commands are published as working until verified.
+The standalone installer is available in the source tree. A signed, published release and the public installer endpoint are still pending. See [installation and lifecycle](docs/installation.md) for prerequisites, paths, verification and manual recovery.
 
 ## License
 

@@ -34,7 +34,7 @@ if grep -Fq '(NEEDED)' <<< "$dynamic_section"; then
 fi
 
 # Verify the agent version against the workspace manifest.
-version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
+version="$(python3 .github/scripts/workspace-version.py)"
 [[ "$("$binary" --version)" == "notify-light $version" ]]
 
 # Stage a stripped copy with the license and build metadata.

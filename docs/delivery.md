@@ -42,7 +42,7 @@ gh attestation verify notify-light-v0.0.1-linux-amd64.tar.gz \
   --source-digest SOURCE_COMMIT_SHA
 ```
 
-Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The installer must define a fail-closed trust mechanism before the first installable release; installer-side verification is handled in the installer milestone. No release is published by this workflow. All pre-1.0 versions are experimental.
+Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The standalone installer enforces the same provenance checks on both assets and resolves the published release tag to its source commit. See [installation and lifecycle](installation.md). The first signed release must be validated before claiming the installation path is verified. No release is published by this workflow. All pre-1.0 versions are experimental.
 
 ## Public project distribution
 
