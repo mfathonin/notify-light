@@ -6,10 +6,9 @@ The first signed release and public distribution endpoint are pending. The examp
 
 ## Prerequisites
 
-- Linux AMD64, a trusted shell and GNU utilities (including coreutils, tar, find, awk, grep, sort and util-linux flock).
-- For initial installation and upgrade, a current GitHub CLI (`gh`) that supports `gh attestation verify` with source digest, signer workflow and self-hosted runner constraints, plus `jq`.
-- GitHub CLI authentication for the user running the installer. For a system installation this means root's GitHub CLI session, or an explicitly supplied read-capable GitHub token via the normal GitHub CLI environment. Do not pass credentials as installer arguments or embed them in scripts. Install GitHub CLI from its official distribution; the installer does not install dependencies.
-- Root for the standard system paths. An explicit `--prefix DIRECTORY` can be used for a private, user-owned local installation.
+- Linux AMD64, a trusted shell and GNU/Linux utilities (including coreutils, tar, find, awk, grep, sort and util-linux flock).
+- For installation/upgrade: curl, OpenSSL and the system's HTTPS CA certificates. No GitHub account, GitHub CLI or jq.
+- Root only for system installation. The installer never invokes sudo or installs missing prerequisites.
 
 ## Download and install
 
@@ -18,18 +17,36 @@ Download and inspect the installer from the repository's tagged source after tha
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh -o install.sh
 sh install.sh --help
-sudo sh install.sh install --version 0.0.1
+sudo sh install.sh --system --version 0.0.1
 ```
 
-The planned convenience URL is `https://projects.nararya.id/notify-light/install.sh`. It is not deployed by the repository. The installer itself is trusted through the selected source revision and HTTPS; inspect the script before executing it, especially with elevated privileges. This does not replace the cryptographic verification of the downloaded release.
+The planned convenience URL is `https://projects.nararya.id/notify-light/install.sh`. It is not deployed by the repository. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
 
-To install the latest published non-prerelease version, omit `--version`. Versions may be written as `0.0.1` or `v0.0.1`. The installer rejects draft, prerelease and nonnumeric versions. It uses only the fixed project repository on GitHub, regardless of where the installer is run from.
+Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. Only official signed releases are supported; draft assets are not publicly accessible.
 
-The future piped convenience command, assuming prerequisites and authentication are already configured:
+Once the endpoint and first signed release exist:
 
 ```sh
-curl -fsSL https://projects.nararya.id/notify-light/install.sh | sudo sh
+curl -fsSL https://projects.nararya.id/notify-light/install.sh | sh
 ```
+
+Root defaults to system scope; a non-root caller without an explicit scope chooses system, user or cancel via the controlling terminal (not the script's stdin). Selecting system without root prints instructions and stops without making changes. Without a controlling terminal, non-root callers must explicitly specify a scope. Explicit options never prompt; conflicting scopes are rejected.
+
+| Scope | Version root | Binary directory |
+|---|---|---|
+| `--system` (root) | /opt/notify-light | /usr/local/bin |
+| `--user` (non-root) | ~/.local/opt/notify-light | ~/.local/bin |
+| `--prefix DIRECTORY` | DIRECTORY/notify-light | DIRECTORY/bin |
+
+```sh
+# Explicit user choice for automation or personal installation.
+sh install.sh --user
+sh install.sh status --user
+# Explicit system choice when elevated access is intentional.
+sudo sh install.sh --system
+```
+
+Scopes apply to all lifecycle actions. Root cannot use --user; run as the intended user. The prefix must already exist, be owned by the caller and not be group/world writable. User scope requires an owned home and real, privately writable managed directories. The installer reports PATH guidance but never edits shell startup files.
 
 ## Layout and lifecycle
 
@@ -77,12 +94,12 @@ This creates `DIRECTORY/notify-light` and `DIRECTORY/bin`. Add the bin directory
 
 ## Trust and failure behavior
 
-1. Resolve the selected published release tag to a commit using GitHub.
-2. Download only the expected AMD64 archive and SHA256SUMS.
-3. Require successful GitHub provenance verification for both assets, scoped to the project, release workflow, `refs/heads/main`, tag commit and GitHub-hosted runners.
-4. Verify the exact checksum manifest, enforce the expected archive members and regular-file types, and compare BUILD.json version, release channel, target and commit.
-5. Check the executable version before staging. For later local activation, verify the locally recorded binary hash and version again.
+1. Resolve the selected numeric tag via the public latest-release redirect or explicit version; use HTTPS only and restrict redirects to HTTPS.
+2. Download the version-specific AMD64 archive, SHA256SUMS and SHA256SUMS.sig from the fixed repository.
+3. Verify the manifest with OpenSSL and the project public key embedded in the trusted installer. Require the exact archive name and SHA-256 hash.
+4. Enforce the expected archive members and regular-file types. BUILD.json is authenticated within the archive; its channel, source and target are validated by the signing workflow rather than parsed on the host. The release workflow independently verifies GitHub provenance against the main source commit before signing.
+5. Check the executable version before staging. For later local activation, verify the recorded local binary hash and version again.
 
-There is no skip-verification option or fallback to unsigned assets. If a release, tag, authentication, dependency or attestation is unavailable, the installer fails and does not switch the active executable. Local status, rollback and uninstall do not need GitHub credentials. The recorded local digest is a corruption check for already verified installations; root or the prefix owner remains trusted.
+There is no skip-verification option or fallback to unsigned assets. A missing or unconfigured public key, unavailable release, invalid signature, dependency failure or checksum mismatch stops installation before creating installation directories. A failed verification cannot switch the active executable. Local status, rollback and uninstall need no network or OpenSSL. The recorded local digest checks corruption of already verified installations; root or the prefix owner remains trusted.
 
-The full release workflow dry run succeeded before this milestone. During installer development, isolated lifecycle fixtures exercising verified/failed mock responses are manual checks, not evidence of live attestation verification. Validate installation with the first actual signed release before announcing the public endpoint as working.
+The signing key must be provisioned before the first official release (see [release signing](delivery.md#release-signing)). The public key is currently an explicit unconfigured placeholder; draft publication and public installation fail closed until provisioned. Validate installation against the first actual signed release before announcing the public endpoint as working. Manual fixtures are not evidence of actual GitHub release delivery.

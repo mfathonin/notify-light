@@ -41,6 +41,10 @@ jobs:
           CREATE_DRAFT: ${{ inputs.create_draft }}
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/validate-release.sh
+      - name: Check release verification key
+        if: inputs.create_draft
+        shell: bash
+        run: sh scripts/install.sh --print-release-public-key | openssl pkey -pubin -noout
       - name: Select pinned toolchain
         run: rustup show
       - name: Build optimized agent
@@ -69,6 +73,11 @@ jobs:
           for asset in "dist/$NAME.tar.gz" dist/SHA256SUMS; do
             gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           done
+      - name: Sign release checksums
+        if: inputs.create_draft
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: bash .github/scripts/sign-release.sh dist/SHA256SUMS
       - name: Create draft release
         if: inputs.create_draft
         env:
@@ -78,7 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "$TAG" "dist/$NAME.tar.gz" dist/SHA256SUMS \
+          gh release create "$TAG" "dist/$NAME.tar.gz" dist/SHA256SUMS dist/SHA256SUMS.sig \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "$TAG" --draft --generate-notes \
             --notes "Development release. Review verification results and installation readiness before publishing."

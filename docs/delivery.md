@@ -20,7 +20,7 @@ The checksum detects corruption, not publisher authenticity. Inspect the exact P
 
 ## Official release
 
-The root `Cargo.toml` workspace version is the single application version source; update `Cargo.lock` when changing it. The tagged version is `v<version>`. The manual Release workflow only runs its build job on main. Enter the numeric version from Cargo.toml. Leave Create draft unchecked for a dry run: compile, execute the same small smoke check, package, and report size without creating a tag or release or uploading intermediate artifacts. Once the installer is verified, check Create draft to attest the archive and checksum file, verify both against the release workflow, main ref and source commit, then create an unpublished draft release pinned to the source SHA. Existing tags/releases are rejected; no clobber or auto-publish.
+The root `Cargo.toml` workspace version is the single application version source; update `Cargo.lock` when changing it. The tagged version is `v<version>`. The manual Release workflow only runs its build job on main. Enter the numeric version from Cargo.toml. Leave Create draft unchecked for a dry run: compile, execute the same small smoke check, package, and report size without creating a tag or release or uploading intermediate artifacts. Once the installer is verified, check Create draft to attest the archive and checksum file, verify both against the release workflow, main ref and source commit, sign SHA256SUMS using the configured project key, then create an unpublished draft release pinned to the source SHA. Existing tags/releases are rejected; no clobber or auto-publish.
 
 Review the draft assets, source revision, attestation and installation readiness before publishing manually. If a draft creation partially fails, inspect and clean up the incomplete draft manually before retrying. Do not replace published release assets. Consider enabling immutable releases before the first publication.
 
@@ -29,6 +29,7 @@ Distribution files:
 ```text
 notify-light-v0.0.1-linux-amd64.tar.gz
 SHA256SUMS
+SHA256SUMS.sig
 ```
 
 Each archive contains the executable, LICENSE and BUILD.json. GitHub stores attestation records separately. A reviewer with GitHub CLI can verify a downloaded release archive using the actual source SHA from the release workflow:
@@ -42,7 +43,29 @@ gh attestation verify notify-light-v0.0.1-linux-amd64.tar.gz \
   --source-digest SOURCE_COMMIT_SHA
 ```
 
-Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The standalone installer enforces the same provenance checks on both assets and resolves the published release tag to its source commit. See [installation and lifecycle](installation.md). The first signed release must be validated before claiming the installation path is verified. No release is published by this workflow. All pre-1.0 versions are experimental.
+Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The standalone installer instead verifies the signed checksum using the embedded project public key, the exact archive filename and digest, and the executable version. CI verifies GitHub provenance before signing. This separates maintainer provenance from anonymous end-user verification. See [installation and lifecycle](installation.md). The first signed release must be validated before claiming the installation path is verified. No release is published by this workflow. All pre-1.0 versions are experimental.
+
+## Release signing
+
+The installer has one embedded public key (inspect with `sh scripts/install.sh --print-release-public-key`). Before the first release, a maintainer must generate a dedicated signing key offline, replace the placeholder in the installer through a reviewed PR, and set the private PEM as the GitHub Actions repository secret `RELEASE_SIGNING_KEY`. For example, on a trusted administrator workstation:
+
+```sh
+umask 077
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out notify-light-release-private.pem
+openssl pkey -in notify-light-release-private.pem -pubout -out notify-light-release-public.pem
+```
+
+Never commit or share the private PEM, including in logs or chat. Keep an encrypted offline backup and restrict repository write/workflow and secret management permissions; prefer approval-protected release execution. The CI signer checks that the private key matches the installer's public key; only the resulting signature is published. Dry runs require neither a signing secret nor a configured key. Draft creation fails closed without both.
+
+For independent verification, obtain the public key from a previously trusted installer revision:
+
+```sh
+sh install.sh --print-release-public-key > release-public.pem
+openssl dgst -sha256 -verify release-public.pem -signature SHA256SUMS.sig SHA256SUMS
+sha256sum -c SHA256SUMS
+```
+
+This trust model authenticates releases to the project signing key, not directly to GitHub workflow identity on the host. The signing workflow still validates both GitHub attestations before signing. If the key is lost or compromised, pause releases, remove the secret, communicate revocation through trusted project channels and publish a reviewed installer with a replacement public key; old installers must be replaced before trusting new releases. Existing signed releases require the corresponding previously trusted key. Document key transitions and never silently bypass signature verification.
 
 ## Public project distribution
 

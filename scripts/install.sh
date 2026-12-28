@@ -5,11 +5,11 @@ set -eu
 umask 022
 
 REPO=mfathonin/notify-light
-TARGET=x86_64-unknown-linux-musl
 ASSET_TARGET=linux-amd64
 action=install
 requested=
 prefix=
+scope=
 alias_enabled=true
 work=
 stage=
@@ -29,12 +29,16 @@ Usage: install.sh [install|upgrade|rollback|status|uninstall] [OPTIONS]
 Options:
   --version VERSION    Select a release (e.g. 0.0.1 or v0.0.1), or a local rollback target.
   --no-alias           Skip or remove the managed nlight alias on install/upgrade.
-  --prefix DIRECTORY   Use an existing private absolute directory instead of system paths.
+  --system             Install/manage system-wide (requires root).
+  --user               Install/manage for the current non-root user.
+  --prefix DIRECTORY   Use an existing private absolute directory instead.
+  --print-release-public-key  Print the embedded verification key.
   -h, --help           Show this help.
 
-System install requires root. Install/upgrade requires authenticated GitHub CLI
-with attestation verification support, jq and GNU/Linux utilities. Local
-rollback/status/uninstall do not require GitHub access.
+Root defaults to system scope; other users must choose a scope interactively
+or specify one explicitly. No automatic sudo. Install/upgrade requires curl,
+OpenSSL and GNU/Linux utilities; no GitHub login, gh or jq. Local operations
+do not require network access or OpenSSL.
 HELP
 }
 
@@ -48,13 +52,55 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# The public key is the installer's trust anchor. A maintainer must replace the
+# placeholder with the public PEM before enabling official release signing.
+release_public_key() {
+    cat <<'PUBLIC_KEY'
+RELEASE_PUBLIC_KEY_NOT_CONFIGURED
+PUBLIC_KEY
+}
+
+choose_scope() {
+    [ -z "$scope" ] || return 0
+    if [ "$owner" = 0 ]; then
+        scope=system
+        return
+    fi
+    # stdin may carry the script itself (curl | sh); use the controlling terminal.
+    # Open in a subshell first to avoid a fatal special-builtin redirection error.
+    if ! ( : </dev/tty >/dev/tty ) 2>/dev/null; then
+        die "no interactive terminal; specify --system, --user or --prefix"
+    fi
+    printf '%s\n' 'Running without elevated privileges.' \
+        'Choose installation scope:' \
+        '  1) System-wide (requires root; recommended for servers)' \
+        '  2) User-local (no sudo required)' \
+        '  3) Cancel' > /dev/tty
+    printf 'Selection [1/2/3]: ' > /dev/tty
+    if ! IFS= read -r choice </dev/tty; then die "no selection; no changes made"; fi
+    case "$choice" in
+        1) scope=system ;;
+        2) scope=user ;;
+        3) info "cancelled; no changes made"; exit 0 ;;
+        *) die "invalid selection; no changes made" ;;
+    esac
+}
+
+set_scope() {
+    [ -z "$scope" ] || die "installation scopes are mutually exclusive"
+    scope=$1
+}
+
 case "${1-}" in
     install|upgrade|rollback|status|uninstall) action=$1; shift ;;
 esac
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --version) [ "$#" -ge 2 ] || die "--version requires a value"; [ -z "$requested" ] || die "duplicate --version"; [ -n "$2" ] || die "--version requires a value"; requested=$2; shift 2 ;;
-        --prefix) [ "$#" -ge 2 ] || die "--prefix requires a directory"; [ -z "$prefix" ] || die "duplicate --prefix"; [ -n "$2" ] || die "--prefix requires a directory"; prefix=$2; shift 2 ;;
+        --system) set_scope system; shift ;;
+        --user) set_scope user; shift ;;
+        --print-release-public-key) [ "$#" -eq 1 ] || die "key inspection takes no arguments"; release_public_key; exit 0 ;;
+        --prefix) set_scope prefix; [ "$#" -ge 2 ] || die "--prefix requires a directory"; [ -z "$prefix" ] || die "duplicate --prefix"; [ -n "$2" ] || die "--prefix requires a directory"; prefix=$2; shift 2 ;;
         --no-alias) alias_enabled=false; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
@@ -71,19 +117,34 @@ esac
 [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "supported platform: Linux AMD64"
 owner=$(id -u)
 
-# The explicit prefix mode is also useful for isolated, unprivileged acceptance checks.
-if [ -n "$prefix" ]; then
-    case "$prefix" in /*) ;; *) die "--prefix must be an absolute path" ;; esac
-    [ -d "$prefix" ] || die "--prefix must be an existing directory"
-    prefix=$(realpath -e -- "$prefix")
-    [ "$prefix" != / ] || die "use an isolated prefix, not /"
-    root=$prefix/notify-light
-    bin=$prefix/bin
-else
-    [ "$owner" = 0 ] || die "system installation requires root; use sudo or --prefix"
-    root=/opt/notify-light
-    bin=/usr/local/bin
-fi
+choose_scope
+case "$scope" in
+    prefix)
+        case "$prefix" in /*) ;; *) die "--prefix must be an absolute path" ;; esac
+        [ -d "$prefix" ] || die "--prefix must be an existing directory"
+        prefix=$(realpath -e -- "$prefix")
+        [ "$prefix" != / ] || die "use an isolated prefix, not /"
+        root=$prefix/notify-light
+        bin=$prefix/bin
+        ;;
+    user)
+        [ "$owner" != 0 ] || die "run --user as the intended non-root user, not root"
+        case "${HOME-}" in /*) ;; *) die "HOME must be an absolute path" ;; esac
+        home=$(realpath -e -- "$HOME") || die "HOME must exist"
+        [ "$home" != / ] || die "invalid HOME"
+        root=$home/.local/opt/notify-light
+        bin=$home/.local/bin
+        ;;
+    system)
+        [ "$owner" = 0 ] || die "system scope requires root; rerun as root or explicitly with sudo, or use --user; no changes made"
+        root=/opt/notify-light
+        bin=/usr/local/bin
+        ;;
+esac
+info "scope: $scope"
+info "platform: $ASSET_TARGET"
+info "location: $root"
+info "binary directory: $bin"
 versions=$root/versions
 canonical=$bin/notify-light
 alias_path=$bin/nlight
@@ -116,7 +177,14 @@ regular_owned_file() {
     [ "$((0$mode & 022))" -eq 0 ] || die "file is group/world writable: $1"
 }
 
-if [ -n "$prefix" ]; then trusted_directory "$prefix"; fi
+# Validate the user-owned ancestors before creating anything. Never adopt symlinks.
+if [ "$scope" = prefix ]; then trusted_directory "$prefix"; fi
+if [ "$scope" = user ]; then
+    trusted_directory "$home"
+    for parent in "$home/.local" "$home/.local/opt" "$bin"; do
+        if exists "$parent"; then trusted_directory "$parent"; fi
+    done
+fi
 
 require_commands() {
     for command in "$@"; do
@@ -130,6 +198,12 @@ lock_layout() {
     require_commands flock stat realpath
     if ! exists "$root"; then
         [ "$action" = install ] || [ "$action" = upgrade ] || die "no managed installation"
+        if [ "$scope" = user ]; then
+            for parent in "$home/.local" "$home/.local/opt"; do
+                if ! exists "$parent"; then mkdir -- "$parent"; fi
+                trusted_directory "$parent"
+            done
+        fi
         mkdir -- "$root"
     fi
     trusted_directory "$root"
@@ -245,45 +319,46 @@ configure_alias() {
     fi
 }
 
-# Release selection and downloads always use the fixed project/host.
+# Public release downloads require no account. The signed checksum binds the
+# exact version/target archive name to its contents; never fall back to unsigned.
+download_https() {
+    curl -q --fail --silent --show-error --location --max-redirs 5 \
+        --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 300 "$@"
+}
+
 download_release() {
-    require_commands gh jq tar sha256sum grep sort
-    export GH_HOST=github.com GH_PROMPT_DISABLED=1 GH_PAGER=cat
-    unset GH_REPO
-    gh auth status --hostname github.com >/dev/null 2>&1 ||
-        die "GitHub CLI authentication is required for release verification (gh auth login)"
+    require_commands curl openssl tar sha256sum grep sort awk
+    work=$(mktemp -d)
+    release_public_key > "$work/release-key.pem"
+    openssl pkey -pubin -in "$work/release-key.pem" -noout 2>/dev/null ||
+        die "release verification key is not configured; no release can be installed"
+
+    release_base=https://github.com/$REPO/releases
     if [ -n "$requested" ]; then
-        tag=$(gh release view "$requested" --repo "$REPO" --json tagName,isDraft,isPrerelease \
-            --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName') ||
-            die "release unavailable: $requested"
-        [ "$tag" = "$requested" ] || die "requested published release not found"
+        tag=$requested
     else
-        tag=$(gh release view --repo "$REPO" --json tagName,isDraft,isPrerelease \
-            --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName') ||
-            die "no published release available"
+        # GitHub redirects /latest to the latest published stable release tag.
+        effective=$(download_https --output /dev/null --write-out '%{url_effective}' "$release_base/latest") ||
+            die "could not resolve latest release"
+        case "$effective" in
+            "$release_base/tag/"*) tag=${effective#"$release_base/tag/"} ;;
+            *) die "no published release available" ;;
+        esac
     fi
     normalized=$(normalize_version "$tag") || die "invalid published release tag"
     [ "$tag" = "$normalized" ] || die "unexpected release tag"
-    source_sha=$(gh api --hostname github.com "repos/$REPO/commits/$tag" --jq .sha) ||
-        die "could not resolve release tag"
-    case "$source_sha" in *[!0-9a-f]*|'') die "invalid release commit" ;; esac
-    [ "${#source_sha}" -eq 40 ] || die "invalid release commit"
 
     archive=notify-light-$tag-$ASSET_TARGET.tar.gz
-    work=$(mktemp -d)
     info "downloading $tag ($ASSET_TARGET)"
-    gh release download "$tag" --repo "$REPO" --dir "$work" \
-        --pattern "$archive" --pattern SHA256SUMS || die "release download failed"
-    [ -f "$work/$archive" ] && [ -f "$work/SHA256SUMS" ] || die "release assets missing"
-
-    # Both files must be authenticated against the release tag's commit.
-    info "verifying signed provenance and checksum"
-    for asset in "$archive" SHA256SUMS; do
-        gh attestation verify "$work/$asset" --repo "$REPO" \
-            --signer-workflow "$REPO/.github/workflows/release.yml" \
-            --source-ref refs/heads/main --source-digest "$source_sha" \
-            --deny-self-hosted-runners || die "artifact provenance verification failed"
+    for asset in SHA256SUMS SHA256SUMS.sig "$archive"; do
+        download_https --output "$work/$asset" "$release_base/download/$tag/$asset" ||
+            die "release asset unavailable: $asset"
     done
+
+    info "verifying release signature and checksum"
+    openssl dgst -sha256 -verify "$work/release-key.pem" \
+        -signature "$work/SHA256SUMS.sig" "$work/SHA256SUMS" >/dev/null ||
+        die "release signature verification failed"
     expected_hash=$(digest "$work/$archive") || die "cannot hash archive"
     [ "$(cat "$work/SHA256SUMS")" = "$expected_hash  $archive" ] ||
         die "archive checksum mismatch or unexpected checksum manifest"
@@ -300,9 +375,9 @@ download_release() {
     for member in BUILD.json LICENSE notify-light; do
         tar -xOzf "$work/$archive" "$member" > "$work/extracted/$member" || die "extraction failed"
     done
-    jq -e --arg version "${tag#v}" --arg target "$TARGET" --arg sha "$source_sha" \
-        '.version == $version and .channel == "release" and .target == $target and .source_sha == $sha and .pr_head_sha == null' \
-        "$work/extracted/BUILD.json" >/dev/null || die "release metadata mismatch"
+    # BUILD.json is authenticated as part of the archive. The trusted release
+    # workflow validates source/channel/target at packaging time, and the exact
+    # signed archive name and executable version are checked by the installer.
     chmod 0755 "$work/extracted/notify-light"
     downloaded_version=$("$work/extracted/notify-light" --version) || die "downloaded executable failed"
     [ "$downloaded_version" = "notify-light ${tag#v}" ] ||
@@ -337,18 +412,25 @@ if [ "$action" = uninstall ] && ! exists "$root"; then
     info "not installed"
     exit 0
 fi
+# Authenticate the downloaded package before creating installation directories.
+case "$action" in
+    install|upgrade) download_release ;;
+esac
 lock_layout
 case "$action" in
     install|upgrade)
         check_canonical
         selected current >/dev/null
         selected previous >/dev/null
-        download_release
         store_release
         activate "$tag"
         configure_alias
         info "executable: $canonical"
         info "run $canonical doctor to inspect prerequisites"
+        case ":$PATH:" in
+            *":$bin:"*) ;;
+            *) info "add $bin to PATH to use the command by name" ;;
+        esac
         ;;
     rollback)
         check_canonical
