@@ -1,3 +1,4 @@
+use notify_light_core::ring::{Direction, Progress, RingState};
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -7,6 +8,7 @@ use std::{
 pub enum Command {
     Status,
     Doctor,
+    Preview,
 }
 
 impl Command {
@@ -14,6 +16,7 @@ impl Command {
         match self {
             Self::Status => "status",
             Self::Doctor => "doctor",
+            Self::Preview => "preview",
         }
     }
 
@@ -21,6 +24,7 @@ impl Command {
         match value {
             "status" => Some(Self::Status),
             "doctor" => Some(Self::Doctor),
+            "preview" => Some(Self::Preview),
             _ => None,
         }
     }
@@ -29,7 +33,9 @@ impl Command {
 pub enum Action {
     Help(Option<Command>),
     Version,
-    Inspect(Command),
+    Status,
+    Doctor,
+    Preview(RingState),
 }
 
 pub struct Args {
@@ -54,6 +60,9 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     let mut config = None;
     let mut json = false;
     let mut no_color = false;
+    let mut progress = None;
+    let mut direction = None;
+    let mut idle = false;
 
     while let Some(arg) = input.next() {
         match arg.to_str().ok_or("invalid command or option encoding")? {
@@ -61,6 +70,34 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             "-v" | "--version" => version = true,
             "--json" => json = true,
             "--no-color" => no_color = true,
+            "--idle" => {
+                if idle {
+                    return Err("idle specified more than once");
+                }
+                idle = true;
+            }
+            "--progress" => {
+                if progress.is_some() {
+                    return Err("progress specified more than once");
+                }
+                let value = input.next().ok_or("missing progress percentage")?;
+                progress = Some(
+                    value.to_str().and_then(|s| s.parse::<f64>().ok())
+                        .and_then(Progress::from_percent)
+                        .ok_or("progress must be a number from 0 to 100")?,
+                );
+            }
+            "--direction" => {
+                if direction.is_some() {
+                    return Err("direction specified more than once");
+                }
+                let value = input.next().ok_or("missing direction")?;
+                direction = Some(match value.to_str() {
+                    Some("forward") => Direction::Forward,
+                    Some("reverse") => Direction::Reverse,
+                    _ => return Err("direction must be forward or reverse"),
+                });
+            }
             "-c" | "--config" => {
                 if config.is_some() {
                     return Err("configuration path specified more than once");
@@ -94,12 +131,29 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         return Err("choose either help or version");
     }
 
+    if command != Some(Command::Preview) && (progress.is_some() || direction.is_some() || idle) {
+        return Err("preview is required for rendering options");
+    }
+
     let action = if help {
         Action::Help(command)
     } else if version {
         Action::Version
-    } else if let Some(command) = command {
-        Action::Inspect(command)
+    } else if command == Some(Command::Preview) {
+        if config.is_some() {
+            return Err("preview does not read configuration");
+        }
+        match (idle, progress, direction) {
+            (true, None, None) => Action::Preview(RingState::Idle),
+            (false, Some(progress), direction) => {
+                Action::Preview(RingState::Progress(progress, direction.unwrap_or(Direction::Forward)))
+            }
+            _ => return Err("preview requires --idle or --progress PERCENT; direction applies only to progress"),
+        }
+    } else if command == Some(Command::Status) {
+        Action::Status
+    } else if command == Some(Command::Doctor) {
+        Action::Doctor
     } else if config.is_some() || json {
         return Err("status or doctor is required for inspection options");
     } else {

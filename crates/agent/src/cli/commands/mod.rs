@@ -1,4 +1,5 @@
 pub(super) mod doctor;
+pub(super) mod preview;
 pub(super) mod status;
 
 use super::Command;

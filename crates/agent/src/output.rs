@@ -1,3 +1,5 @@
+pub mod preview;
+
 use crate::cli::Command;
 use notify_light_core::{
     config::{ConfigLocation, ConfigState},
