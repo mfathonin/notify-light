@@ -47,7 +47,7 @@ Apply the same provenance verification to SHA256SUMS. A checksum alone is not pu
 
 ## Release signing
 
-The installer has one embedded public key (inspect with `sh scripts/install.sh --print-release-public-key`). Before the first release, a maintainer must generate a dedicated signing key offline, replace the placeholder in the installer through a reviewed PR, and set the private PEM as the GitHub Actions repository secret `RELEASE_SIGNING_KEY`. For example, on a trusted administrator workstation:
+The installer has one embedded public key (inspect with `sh scripts/install.sh --print-release-public-key`). The initial key is embedded through a reviewed PR. For initial setup or future rotation, a maintainer generates a dedicated signing key offline, updates the embedded public PEM through review, and sets the matching private PEM as the GitHub Actions repository secret `RELEASE_SIGNING_KEY`. For example, on a trusted administrator workstation:
 
 ```sh
 umask 077

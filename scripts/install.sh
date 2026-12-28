@@ -55,11 +55,21 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
-# The public key is the installer's trust anchor. A maintainer must replace the
-# placeholder with the public PEM before enabling official release signing.
+# The embedded project public key is the installer's trust anchor.
+# Rotate only through a reviewed change and the documented release signing process.
 release_public_key() {
     cat <<'PUBLIC_KEY'
-RELEASE_PUBLIC_KEY_NOT_CONFIGURED
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxvI+bI4js7y9M1oX5X3F
+bKy310FIcU/ISTfB2sdBRgyyFmtR5TsVTUi5ud2y/V8QJu5iLo/pHueEn1v2YjUD
+grqhgMlKWJVPDGXGaiU+Bp1v5LAXIDIlf0uGAM0ANgSo+SpbsbR20ZxqDymAqTtc
+eF9SKaagcw2uHgeVJxrLZi4b1mIYOKZbl/HvyDye51zQIvoqT+PDwx4GpWbR7d25
+8aoOCF4uPaT0qA53gGZx4zVMjL6svCa9ylToWsutrApeT119dAXrWjhajGFtfDKa
+O7R7DN+IPCBVZKIUiAlMdTgqWi3ax60UCTinSXrEPbb1is6NTLHnrtAoPpHYyGu0
+0QZnbVYeBr2yz1Dc0ZKdjhimZsoIjvXX+w6ewSQ0abB016847Sfj1STG1jXetwwK
+QX7xJWYNF8vCxLYJAIqGlarCXIiMm04BF0OuQEOgKde7SZ6QZS6LQ9ST4PuTbvVl
+LVLO/h24dpCuDxy7EScThPn0ZEAjPVTVoLt9XNghdISbAgMBAAE=
+-----END PUBLIC KEY-----
 PUBLIC_KEY
 }
 
