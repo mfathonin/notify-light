@@ -34,6 +34,8 @@ OpenRGB in this increment. Do not expose the SDK port to the network.
    nlight preview --progress 50 --direction reverse --apply --device 0 --zone 1
    nlight test --device 0 --zone 1
    ```
+   The forward and reverse 50% frames should be mirrored around LED 0:
+   forward begins at LED 1 and reverse at LED 14, with equal edge blending.
    In the tester, try each index 0–14, brightness 10% and 25%, and q.
    Also type a partial command, press Ctrl+D without Enter, then Ctrl+C.
    The tester must exit and attempt to restore the idle frame without requiring

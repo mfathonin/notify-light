@@ -5,7 +5,7 @@ use crate::{
     cli::hardware_args::{BenchmarkOptions, TestOptions},
     output::hardware as output,
 };
-use notify_light_core::ring::{Direction, Progress, Rgb, RingState, LED_COUNT, START_OFFSET};
+use notify_light_core::ring::{Direction, Progress, Rgb, RingState, LED_COUNT};
 use std::{
     io::{self, IsTerminal, Write},
     net::SocketAddr,
@@ -80,7 +80,7 @@ fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {
 }
 
 fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
-    let mut index = options.led.unwrap_or(START_OFFSET);
+    let mut index = options.led.unwrap_or_else(|| options.direction.index_at(0));
     let mut brightness = options.brightness;
     if options.led.is_some() {
         println!("LED {index} at {brightness}% red for 1 second");
