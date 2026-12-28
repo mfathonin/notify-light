@@ -1,0 +1,107 @@
+//! Explicit, short-lived SDK sessions; no process or hardware discovery via CLI.
+mod discovery;
+mod protocol;
+
+pub use discovery::Device;
+pub use protocol::Result;
+use notify_light_core::ring::{Rgb, LED_COUNT};
+use protocol::{COUNT, CONTROLLER, NAME, REQUEST_VERSION, TIMEOUT, UPDATE_ZONE, VERSION};
+use std::{io::ErrorKind, net::{SocketAddr, TcpStream}};
+
+pub const DEFAULT_ENDPOINT: &str = "127.0.0.1:6742";
+const MAX_DEVICES: u32 = 128;
+
+#[derive(Clone, Copy)]
+pub struct Target {
+    pub endpoint: SocketAddr,
+    pub device: u32,
+    pub zone: u32,
+}
+
+pub struct Client {
+    stream: TcpStream,
+    pub version: u32,
+    pub devices: Vec<Device>,
+}
+
+impl Client {
+    pub fn connect(endpoint: SocketAddr) -> Result<Self> {
+        if !endpoint.ip().is_loopback() {
+            return Err("SDK endpoint must be loopback".into());
+        }
+        let mut stream = TcpStream::connect_timeout(&endpoint, TIMEOUT)
+            .map_err(|e| format!("cannot connect to SDK at {endpoint}: {e}; start or resume OpenRGB first"))?;
+        stream.set_write_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
+        stream.set_nodelay(true).map_err(|e| e.to_string())?;
+        protocol::send(&mut stream, 0, REQUEST_VERSION, &VERSION.to_le_bytes())?;
+        let version = protocol::scalar(&protocol::receive(&mut stream, 0, REQUEST_VERSION)?)?.min(VERSION);
+        if version < 3 {
+            return Err(format!("unsupported OpenRGB SDK version {version}; need v3–5 compatibility"));
+        }
+        protocol::send(&mut stream, 0, NAME, b"notify-light\0")?;
+        protocol::send(&mut stream, 0, COUNT, &[])?;
+        let count = protocol::scalar(&protocol::receive(&mut stream, 0, COUNT)?)?;
+        if count > MAX_DEVICES {
+            return Err("SDK controller count exceeds limit".into());
+        }
+        let mut devices = Vec::new();
+        for device in 0..count {
+            protocol::send(&mut stream, device, CONTROLLER, &version.to_le_bytes())?;
+            let body = protocol::receive(&mut stream, device, CONTROLLER)?;
+            devices.push(discovery::parse(&body, version)?);
+        }
+        Ok(Self { stream, version, devices })
+    }
+
+    pub fn select(self, target: Target) -> Result<Session> {
+        let device = self.devices.get(target.device as usize).ok_or("device index not found")?;
+        let zone = device.zones.get(target.zone as usize).ok_or("zone index not found")?;
+        if device.zones.iter().map(|zone| u64::from(zone.leds)).sum::<u64>() != device.led_count as u64 {
+            return Err("SDK zone and controller LED counts disagree".into());
+        }
+        if zone.leds != LED_COUNT as u32 || zone.kind != 1 {
+            return Err(format!("reference ring needs a linear {LED_COUNT}-LED zone; selected {} LEDs ({})", zone.leds, zone.kind_name()));
+        }
+        if !device.active_mode().is_some_and(|mode| mode.eq_ignore_ascii_case("direct")) {
+            return Err("selected controller is not in Direct mode; set it explicitly in OpenRGB first".into());
+        }
+        Ok(Session { client: self, target, valid: true })
+    }
+}
+
+pub struct Session {
+    client: Client,
+    target: Target,
+    valid: bool,
+}
+
+impl Session {
+    /// Legacy indexed targets become unsafe after any unsolicited SDK packet.
+    /// Do not reconnect or retry writes using possibly stale indices.
+    fn check_connection(&mut self) -> Result<()> {
+        let stream = &self.client.stream;
+        stream.set_nonblocking(true).map_err(|e| e.to_string())?;
+        let pending = stream.peek(&mut [0; 1]);
+        stream.set_nonblocking(false).map_err(|e| e.to_string())?;
+        match pending {
+            Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(()),
+            Ok(0) => Err("SDK disconnected".into()),
+            Ok(_) => Err("unsolicited SDK data; stop and rediscover before writing".into()),
+            Err(e) => Err(format!("SDK connection: {e}")),
+        }
+    }
+
+    pub fn write(&mut self, frame: &[Rgb; LED_COUNT]) -> Result<()> {
+        if !self.valid {
+            return Err("SDK session invalidated; no further writes attempted".into());
+        }
+        let result = self.check_connection().and_then(|()| {
+            protocol::send(&mut self.client.stream, self.target.device, UPDATE_ZONE,
+                &protocol::zone_frame(self.target.zone, frame))
+        });
+        if result.is_err() {
+            self.valid = false;
+        }
+        result
+    }
+}

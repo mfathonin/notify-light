@@ -1,0 +1,161 @@
+mod cancel;
+
+use crate::{
+    backend::openrgb::{Client, Result, Session, Target},
+    cli::hardware_args::{BenchmarkOptions, TestOptions},
+    output::hardware as output,
+};
+use notify_light_core::ring::{Direction, Progress, Rgb, RingState, LED_COUNT, START_OFFSET};
+use std::{
+    io::{self, IsTerminal, Write},
+    net::SocketAddr,
+    process::ExitCode,
+    thread,
+    time::{Duration, Instant},
+};
+
+fn finish(result: Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::from(5)
+        }
+    }
+}
+
+fn connect(target: Target) -> Result<Session> {
+    Client::connect(target.endpoint)?.select(target)
+}
+
+pub(in crate::cli) fn devices(endpoint: SocketAddr, json: bool) -> ExitCode {
+    finish(Client::connect(endpoint).map(|client| output::devices(&client, json)))
+}
+
+pub(in crate::cli) fn apply(state: RingState, target: Target) -> ExitCode {
+    finish(connect(target).and_then(|mut session| {
+        session.write(&state.render())?;
+        output::submitted();
+        Ok(())
+    }))
+}
+
+fn wait(duration: Duration) {
+    let deadline = Instant::now() + duration;
+    while !cancel::cancelled() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() { break; }
+        thread::sleep(left.min(Duration::from_millis(50)));
+    }
+}
+
+/// Restore the known prototype idle frame, not the original device mode or profile.
+/// A failed/invalidated connection must never be reopened to attempt restoration.
+fn with_session(target: Target, run: impl FnOnce(&mut Session) -> Result<()>) -> Result<()> {
+    cancel::install()?;
+    let mut session = connect(target)?;
+    if cancel::cancelled() {
+        return Err("interrupted before LED updates".into());
+    }
+    let result = run(&mut session);
+    let restored = session.write(&RingState::Idle.render());
+    if restored.is_ok() {
+        output::restored();
+    } else if let Err(ref e) = restored {
+        eprintln!("warning: could not restore idle: {e}; restore explicitly after rediscovery");
+    }
+    result?;
+    restored?;
+    if cancel::cancelled() {
+        return Err("interrupted".into());
+    }
+    Ok(())
+}
+
+fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {
+    let mut frame = [Rgb(0, 0, 0); LED_COUNT];
+    let level = (u16::from(brightness) * 255 / 100) as u8;
+    frame[led] = Rgb(level, 0, 0);
+    frame
+}
+
+fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
+    let mut index = options.led.unwrap_or(START_OFFSET);
+    let mut brightness = options.brightness;
+    if options.led.is_some() {
+        println!("LED {index} at {brightness}% red for 1 second");
+        session.write(&test_frame(index, brightness))?;
+        wait(Duration::from_secs(1));
+        return Ok(());
+    }
+
+    let step = if options.direction == Direction::Forward { 1 } else { LED_COUNT - 1 };
+    println!("LED tester — n: next, p: previous, 0–14: select, b PERCENT: brightness, q: quit");
+    while !cancel::cancelled() {
+        session.write(&test_frame(index, brightness))?;
+        print!("LED {index:02} / {brightness}% > ");
+        io::stdout().flush().map_err(|e| e.to_string())?;
+        while !cancel::cancelled() && !cancel::input_ready()? {}
+        if cancel::cancelled() { break; }
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).map_err(|e| e.to_string())? == 0 { break; }
+        let command = line.trim();
+        match command {
+            "q" => break,
+            "n" => index = (index + step) % LED_COUNT,
+            "p" => index = (index + LED_COUNT - step) % LED_COUNT,
+            _ => {
+                if let Some(value) = command.strip_prefix("b ") {
+                    match value.parse::<u8>() {
+                        Ok(n @ 1..=100) => brightness = n,
+                        _ => eprintln!("Enter brightness from 1 to 100."),
+                    }
+                } else {
+                    match command.parse::<usize>() {
+                        Ok(n) if n < LED_COUNT => index = n,
+                        _ => eprintln!("Enter n, p, q, an LED index 0–14, or b PERCENT."),
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(in crate::cli) fn test(options: TestOptions) -> ExitCode {
+    if options.led.is_none() && !io::stdin().is_terminal() {
+        eprintln!("error: interactive test needs a terminal; use --led INDEX for a one-second test");
+        return ExitCode::from(2);
+    }
+    finish(with_session(options.target, |session| test_run(session, options)))
+}
+
+fn benchmark_run(session: &mut Session, options: BenchmarkOptions) -> Result<()> {
+    let interval = Duration::from_secs_f64(1.0 / f64::from(options.fps));
+    let started = Instant::now();
+    let mut sent = 0usize;
+    let mut total = Duration::ZERO;
+    let mut maximum = Duration::ZERO;
+    println!("Submitting up to {} frames at {} FPS", options.frames, options.fps);
+    for index in 0..options.frames {
+        if cancel::cancelled() { break; }
+        let tick = Instant::now();
+        let percent = f64::from(index) * 100.0 / f64::from(options.frames - 1);
+        let state = RingState::Progress(Progress::from_percent(percent).expect("bounded progress"), options.direction);
+        let frame = state.render();
+        let send_start = Instant::now();
+        session.write(&frame)?;
+        let elapsed = send_start.elapsed();
+        total += elapsed;
+        maximum = maximum.max(elapsed);
+        sent += 1;
+        // Never catch up with a burst after a slow write.
+        wait(interval.saturating_sub(tick.elapsed()));
+    }
+    output::benchmark(sent, started.elapsed().as_secs_f64(), total.as_secs_f64() * 1000.0 / sent.max(1) as f64, maximum.as_secs_f64() * 1000.0);
+    Ok(())
+}
+
+pub(in crate::cli) fn benchmark(options: BenchmarkOptions) -> ExitCode {
+    finish(with_session(options.target, |session| benchmark_run(session, options)))
+}
