@@ -1,6 +1,9 @@
 use crate::backend::openrgb::{Client, Selector, Target};
 use notify_light_core::{
-    config::{Config, ConfigLocation, Device, Result, DEFAULT_ID},
+    config::{
+        Config, ConfigLocation, Device, Result, DEFAULT_BACKEND_ID, DEFAULT_DEVICE_ID,
+        DEFAULT_LAYOUT_ID, DEFAULT_PRESET_ID,
+    },
     ring::LED_COUNT,
 };
 use std::{
@@ -85,123 +88,65 @@ fn choose(config: &mut Config) -> Result<()> {
     }
     config
         .backends
-        .get_mut(DEFAULT_ID)
+        .get_mut(DEFAULT_BACKEND_ID)
         .expect("template backend")
         .endpoint = endpoint;
     config.devices.insert(
-        DEFAULT_ID.into(),
+        DEFAULT_DEVICE_ID.into(),
         Device {
-            backend: DEFAULT_ID.into(),
-            layout: DEFAULT_ID.into(),
-            preset: DEFAULT_ID.into(),
+            backend: DEFAULT_BACKEND_ID.into(),
+            layout: DEFAULT_LAYOUT_ID.into(),
+            preset: DEFAULT_PRESET_ID.into(),
             controller: dev.name.clone(),
             serial,
             zone: zone.name.clone(),
         },
     );
-    config.defaults.target = Some(DEFAULT_ID.into());
+    config.defaults.target = Some(DEFAULT_DEVICE_ID.into());
     Ok(())
 }
 
-fn serialize(config: &Config, modular: bool) -> Result<Vec<(String, String)>> {
-    let mut root = toml::Table::try_from(config).map_err(|e| e.to_string())?;
-    let mut files = Vec::new();
-    if modular {
-        let mut includes = Vec::new();
-        for section in ["backends", "layouts", "presets", "devices"] {
-            if let Some(value) = root.remove(section) {
-                let name = format!("{section}.toml");
-                let fragment = toml::Table::from_iter([(section.to_owned(), value)]);
-                files.push((
-                    name.clone(),
-                    toml::to_string_pretty(&fragment).map_err(|e| e.to_string())?,
-                ));
-                includes.push(toml::Value::String(name));
-            }
-        }
-        root.insert("include".into(), toml::Value::Array(includes));
+fn write_new(path: &Path, content: &str, dry_run: bool) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => return Err(format!("refusing to overwrite existing path {:?}", path)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+        Err(e) => return Err(format!("cannot inspect {:?}: {e}", path)),
     }
-    files.push((
-        String::new(),
-        toml::to_string_pretty(&root).map_err(|e| e.to_string())?,
-    ));
-    Ok(files)
-}
+    if dry_run {
+        println!("\n--- {:?} ---\n{content}", path);
+        println!("Dry run; no configuration written.");
+        return Ok(());
+    }
 
-fn write_new(path: &Path, files: Vec<(String, String)>, dry_run: bool) -> Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let files: Vec<_> = files
-        .into_iter()
-        .map(|(name, content)| {
-            (
-                if name.is_empty() {
-                    path.to_path_buf()
-                } else {
-                    parent.join(name)
-                },
-                content,
-            )
-        })
-        .collect();
-    let mut destinations = std::collections::BTreeSet::new();
-    for (file, _) in &files {
-        if !destinations.insert(file) {
-            return Err("configuration filename conflicts with a fragment".into());
-        }
-        match fs::symlink_metadata(file) {
-            Ok(_) => return Err(format!("refusing to overwrite existing path {:?}", file)),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-            Err(e) => return Err(format!("cannot inspect {:?}: {e}", file)),
-        }
-    }
-    if dry_run {
-        for (file, content) in files {
-            println!("\n--- {:?} ---\n{content}", file);
-        }
-        println!("Dry run; no configuration written.");
-        return Ok(());
-    }
     fs::create_dir_all(parent).map_err(|e| format!("cannot create configuration directory: {e}; choose --config PATH or run with appropriate privileges"))?;
-    let mut created = Vec::new();
-    let result = (|| {
-        for (file, content) in files {
-            let mut options = OpenOptions::new();
-            options.write(true).create_new(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut handle = options
-                .open(&file)
-                .map_err(|e| format!("cannot create {:?}: {e}", file))?;
-            created.push(file);
-            handle
-                .write_all(content.as_bytes())
-                .and_then(|()| handle.sync_all())
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        for file in created.iter().rev() {
-            if let Err(e) = fs::remove_file(file) {
-                eprintln!("warning: could not clean up {:?}: {e}", file);
-            }
-        }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
     }
-    result
+    let mut handle = options
+        .open(path)
+        .map_err(|e| format!("cannot create {:?}: {e}", path))?;
+    let result = handle
+        .write_all(content.as_bytes())
+        .and_then(|()| handle.sync_all());
+    drop(handle);
+    if let Err(error) = result {
+        if let Err(e) = fs::remove_file(path) {
+            eprintln!("warning: could not clean up {:?}: {e}", path);
+        }
+        return Err(format!("cannot write configuration {:?}: {error}", path));
+    }
+    Ok(())
 }
 
-pub(in crate::cli) fn run(
-    path: Option<PathBuf>,
-    defaults: bool,
-    modular: bool,
-    dry_run: bool,
-) -> ExitCode {
+pub(in crate::cli) fn run(path: Option<PathBuf>, defaults: bool, dry_run: bool) -> ExitCode {
     let result = (|| {
         let location = ConfigLocation::resolve(path);
         let mut config = Config::template();
@@ -209,7 +154,8 @@ pub(in crate::cli) fn run(
             choose(&mut config)?;
         }
         config.validate()?;
-        let files = serialize(&config, modular)?;
+        // Serialize the typed root in declaration order, with schema_version first.
+        let content = toml::to_string_pretty(&config).map_err(|e| e.to_string())?;
         if !defaults
             && !dry_run
             && !prompt(&format!(
@@ -220,11 +166,11 @@ pub(in crate::cli) fn run(
         {
             return Err("initialization cancelled".into());
         }
-        write_new(&location.path, files, dry_run)?;
+        write_new(&location.path, &content, dry_run)?;
         if !dry_run {
             println!("Configuration created · {:?}", location.path);
             if defaults {
-                println!("No hardware target selected. Edit the devices/defaults tables before applying a frame.");
+                println!("No hardware target selected. Add devices/defaults tables before applying a frame.");
             }
             println!("Next: nlight config validate -c {:?}", location.path);
         }

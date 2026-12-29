@@ -25,7 +25,8 @@ controller name, serial when available, and zone name; it refuses ambiguous
 identities. Set Direct mode separately before writes. Run `nlight init --defaults`
 for an offline template with no physical target selected; edit the configuration
 to bind hardware before applying, or use explicit indices. Existing files are
-never overwritten. Use `--dry-run` to inspect proposed files; combine with
+never overwritten. Initialization writes one file, beginning with
+`schema_version`. Use `--dry-run` to inspect the proposed configuration; combine with
 `--defaults` for an entirely offline dry run. Without `--defaults` a terminal
 is required. New files use owner-only permissions on Unix.
 
@@ -38,9 +39,9 @@ with the exact names discovered by `nlight devices`. The serial field is optiona
 schema_version = 1
 
 [defaults]
-target = "rack"
+target = "default"
 
-[backends.local]
+[backends.openrgb]
 endpoint = "127.0.0.1:6742"
 
 [layouts.ring]
@@ -48,17 +49,17 @@ led_count = 15
 start_offset = 1
 direction = "forward"
 
-[presets.normal]
+[presets.default]
 idle_color = "#B7972D"
 active_color = "#2563EB"
 base_brightness = 43
 boundary_opacity = 60
 fps = 20
 
-[devices.rack]
-backend = "local"
+[devices.default]
+backend = "openrgb"
 layout = "ring"
-preset = "normal"
+preset = "default"
 controller = "Example controller"
 zone = "Example zone"
 # serial = "optional exact serial"
@@ -73,35 +74,50 @@ layouts and color calibration remain later milestones.
 
 ## Multiple files
 
-```sh
-nlight init --defaults --modular -c ./config.toml
+Start with a single file. When it grows, optionally move complete section
+entries into user-managed fragments and list their paths explicitly in the
+root. Initialization does not create empty fragments or directories.
+For example:
+
+```text
+config.toml
+conf.d/
+  devices.toml
+  layouts.toml
+  presets.toml
 ```
 
-The root holds schema version, default target and an explicit include list:
+Keep the schema version on the first line of the root, followed by the
+explicit include list and any root tables:
 
 ```toml
 schema_version = 1
-include = ["backends.toml", "layouts.toml", "presets.toml", "devices.toml"]
+include = ["conf.d/devices.toml", "conf.d/layouts.toml", "conf.d/presets.toml"]
 
 [defaults]
-# target = "rack"
+target = "default"
+
+[backends.openrgb]
+endpoint = "127.0.0.1:6742"
 ```
 
 Fragments contain only the named section tables above. Files are relative to
 the root directory; no globbing, nested includes, parent traversal, outside
 symlinks or silent replacement. Limits: 16 fragments and 256 KiB per file.
-Duplicate entries are rejected, not merged field-by-field. Initialization
-checks all destination paths and creates fragments before the root. On ordinary
-write failure it attempts to remove files created by that invocation. Do not edit
-the configuration directory concurrently with initialization.
+Duplicate entries are rejected, not merged field-by-field. Each fragment contains
+only complete entries (for example, `[devices.default]`), not a schema version
+or an include list. The root must not repeat entries moved to fragments.
+Run `nlight config validate` after reorganizing. Previously generated modular
+configurations remain readable.
 
 ## Resolution
 
 1. Explicit CLI overrides (`--target`, `--endpoint`, `--device`, `--zone`,
    `--direction`, `--fps` where applicable).
 2. Selected logical device's backend, layout and preset.
-3. Built-in reference defaults (or the named `reference` backend/layout/preset
-   when no device is selected).
+3. If no device is selected, use the named `openrgb` backend, `ring` layout,
+   and `default` preset where present, then the built-in reference defaults.
+   Earlier preview templates using `reference` remain supported as a fallback.
 
 The default logical target can be changed in `[defaults]`. Numeric device/zone
 overrides apply to the chosen controller; named selectors resolve on each fresh

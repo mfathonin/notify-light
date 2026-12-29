@@ -54,7 +54,6 @@ pub enum Action {
     Validate,
     Init {
         defaults: bool,
-        modular: bool,
         dry_run: bool,
     },
     Hardware {
@@ -91,8 +90,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     let mut direction = None;
     let mut idle = false;
     let mut hardware = HardwareArgs::default();
-    let (mut defaults, mut modular, mut dry_run, mut validate, mut probe) =
-        (false, false, false, false, false);
+    let (mut defaults, mut dry_run, mut validate, mut probe) = (false, false, false, false);
 
     while let Some(arg) = input.next() {
         match arg.to_str().ok_or("invalid command or option encoding")? {
@@ -101,7 +99,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             "--json" => json = true,
             "--no-color" => no_color = true,
             "--defaults" if !defaults => defaults = true,
-            "--modular" if !modular => modular = true,
+            "--modular" => return Err("init generates a single file; use explicit include paths for modular configuration"),
             "--dry-run" if !dry_run => dry_run = true,
             "--hardware" if !probe => probe = true,
             "validate" if command == Some(Command::Config) && !validate => validate = true,
@@ -184,7 +182,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     {
         return Err("rendering options are not valid for this command");
     }
-    if (defaults || modular || dry_run) && command != Some(Command::Init) {
+    if (defaults || dry_run) && command != Some(Command::Init) {
         return Err("initialization options require init");
     }
     if probe && command != Some(Command::Doctor) {
@@ -218,11 +216,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         if json {
             return Err("--json is unavailable with init");
         }
-        Action::Init {
-            defaults,
-            modular,
-            dry_run,
-        }
+        Action::Init { defaults, dry_run }
     } else if command == Some(Command::Config) {
         if !validate {
             return Err("config requires validate");

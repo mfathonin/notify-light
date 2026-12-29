@@ -4,7 +4,7 @@ use notify_light_core::config::DEFAULT_CONFIG_PATH;
 pub fn print_help(invocation: &str, command: Option<Command>) {
     match command {
         Some(Command::Init) => {
-            println!("Create configuration without changing LEDs.\n\nUsage: {invocation} init [--defaults] [--modular] [--dry-run] [-c PATH]\n\nOptions:\n  --defaults  Generate offline template without selecting hardware\n  --modular   Split configuration into explicit TOML fragments\n  --dry-run   Show planned files without writing\n  -c, --config PATH  Configuration destination");
+            println!("Create configuration without changing LEDs.\n\nUsage: {invocation} init [--defaults] [--dry-run] [-c PATH]\n\nOptions:\n  --defaults  Generate offline template without selecting hardware\n  --dry-run   Show configuration without writing\n  -c, --config PATH  Configuration destination");
             return;
         }
         Some(Command::Config) => {
