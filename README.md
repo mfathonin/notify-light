@@ -37,7 +37,7 @@ cargo run --locked -p notify-light -- status
 cargo run --locked -p notify-light -- doctor --json
 ```
 
-`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The standalone installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes, and [hardware acceptance](docs/hardware-acceptance.md) for experimental SDK commands.
+`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs or run OpenRGB. They validate readable TOML configuration offline; use `doctor --hardware` for explicit read-only SDK inspection. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The standalone installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes, and [hardware acceptance](docs/hardware-acceptance.md) for experimental SDK commands.
 
 ## Installation
 
@@ -54,10 +54,11 @@ nlight -v
 nlight doctor
 ```
 
-The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service.
+The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service. On development builds, use `nlight init` to select a reference ring, or `nlight init --defaults` for an offline template. See [configuration](docs/configuration.md).
 
 For opt-in development builds from an open pull request, see [PR preview installation](docs/installation.md#opt-in-pr-previews). These builds require GitHub authentication and compatible unzip, but no Python, jq or companion script. They are not signed releases.
 
 ## License
 
 Apache-2.0; see [LICENSE](LICENSE). Third-party dependencies retain their own licenses.
+

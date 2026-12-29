@@ -5,7 +5,7 @@ use crate::{
     cli::hardware_args::{BenchmarkOptions, TestOptions},
     output::hardware as output,
 };
-use notify_light_core::ring::{Direction, Progress, Rgb, RingState, LED_COUNT};
+use notify_light_core::ring::{Direction, Progress, Rgb, RingState, RingStyle, LED_COUNT};
 use std::{
     io::{self, IsTerminal, Write},
     net::SocketAddr,
@@ -24,7 +24,7 @@ fn finish(result: Result<()>) -> ExitCode {
     }
 }
 
-fn connect(target: Target) -> Result<Session> {
+fn connect(target: &Target) -> Result<Session> {
     Client::connect(target.endpoint)?.select(target)
 }
 
@@ -32,9 +32,9 @@ pub(in crate::cli) fn devices(endpoint: SocketAddr, json: bool) -> ExitCode {
     finish(Client::connect(endpoint).map(|client| output::devices(&client, json)))
 }
 
-pub(in crate::cli) fn apply(state: RingState, target: Target) -> ExitCode {
-    finish(connect(target).and_then(|mut session| {
-        session.write(&state.render())?;
+pub(in crate::cli) fn apply(state: RingState, target: Target, style: RingStyle) -> ExitCode {
+    finish(connect(&target).and_then(|mut session| {
+        session.write(&state.render(style))?;
         output::submitted();
         Ok(())
     }))
@@ -44,21 +44,27 @@ fn wait(duration: Duration) {
     let deadline = Instant::now() + duration;
     while !cancel::cancelled() {
         let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() { break; }
+        if left.is_zero() {
+            break;
+        }
         thread::sleep(left.min(Duration::from_millis(50)));
     }
 }
 
 /// Restore the known prototype idle frame, not the original device mode or profile.
 /// A failed/invalidated connection must never be reopened to attempt restoration.
-fn with_session(target: Target, run: impl FnOnce(&mut Session) -> Result<()>) -> Result<()> {
+fn with_session(
+    target: &Target,
+    style: RingStyle,
+    run: impl FnOnce(&mut Session) -> Result<()>,
+) -> Result<()> {
     cancel::install()?;
     let mut session = connect(target)?;
     if cancel::cancelled() {
         return Err("interrupted before LED updates".into());
     }
     let result = run(&mut session);
-    let restored = session.write(&RingState::Idle.render());
+    let restored = session.write(&RingState::Idle.render(style));
     if restored.is_ok() {
         output::restored();
     } else if let Err(ref e) = restored {
@@ -79,8 +85,10 @@ fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {
     frame
 }
 
-fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
-    let mut index = options.led.unwrap_or_else(|| options.direction.index_at(0));
+fn test_run(session: &mut Session, options: &TestOptions) -> Result<()> {
+    let mut index = options
+        .led
+        .unwrap_or_else(|| options.direction.index_at(0, options.style.offset));
     let mut brightness = options.brightness;
     if options.led.is_some() {
         println!("LED {index} at {brightness}% red for 1 second");
@@ -90,14 +98,22 @@ fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
     }
 
     let mut input = cancel::TerminalInput::open()?;
-    let step = if options.direction == Direction::Forward { 1 } else { LED_COUNT - 1 };
+    let step = if options.direction == Direction::Forward {
+        1
+    } else {
+        LED_COUNT - 1
+    };
     println!("LED tester — n: next, p: previous, 0–14: select, b PERCENT: brightness, q: quit");
     while !cancel::cancelled() {
         session.write(&test_frame(index, brightness))?;
         print!("LED {index:02} / {brightness}% > ");
         io::stdout().flush().map_err(|e| e.to_string())?;
-        let Some(line) = input.read_command()? else { break; };
-        if cancel::cancelled() { break; }
+        let Some(line) = input.read_command()? else {
+            break;
+        };
+        if cancel::cancelled() {
+            break;
+        }
         let command = line.trim();
         match command {
             "q" => break,
@@ -123,25 +139,37 @@ fn test_run(session: &mut Session, options: TestOptions) -> Result<()> {
 
 pub(in crate::cli) fn test(options: TestOptions) -> ExitCode {
     if options.led.is_none() && !io::stdin().is_terminal() {
-        eprintln!("error: interactive test needs a terminal; use --led INDEX for a one-second test");
+        eprintln!(
+            "error: interactive test needs a terminal; use --led INDEX for a one-second test"
+        );
         return ExitCode::from(2);
     }
-    finish(with_session(options.target, |session| test_run(session, options)))
+    finish(with_session(&options.target, options.style, |session| {
+        test_run(session, &options)
+    }))
 }
 
-fn benchmark_run(session: &mut Session, options: BenchmarkOptions) -> Result<()> {
+fn benchmark_run(session: &mut Session, options: &BenchmarkOptions) -> Result<()> {
     let interval = Duration::from_secs_f64(1.0 / f64::from(options.fps));
     let started = Instant::now();
     let mut sent = 0usize;
     let mut total = Duration::ZERO;
     let mut maximum = Duration::ZERO;
-    println!("Submitting up to {} frames at {} FPS", options.frames, options.fps);
+    println!(
+        "Submitting up to {} frames at {} FPS",
+        options.frames, options.fps
+    );
     for index in 0..options.frames {
-        if cancel::cancelled() { break; }
+        if cancel::cancelled() {
+            break;
+        }
         let tick = Instant::now();
         let percent = f64::from(index) * 100.0 / f64::from(options.frames - 1);
-        let state = RingState::Progress(Progress::from_percent(percent).expect("bounded progress"), options.direction);
-        let frame = state.render();
+        let state = RingState::Progress(
+            Progress::from_percent(percent).expect("bounded progress"),
+            options.direction,
+        );
+        let frame = state.render(options.style);
         let send_start = Instant::now();
         session.write(&frame)?;
         let elapsed = send_start.elapsed();
@@ -151,10 +179,17 @@ fn benchmark_run(session: &mut Session, options: BenchmarkOptions) -> Result<()>
         // Never catch up with a burst after a slow write.
         wait(interval.saturating_sub(tick.elapsed()));
     }
-    output::benchmark(sent, started.elapsed().as_secs_f64(), total.as_secs_f64() * 1000.0 / sent.max(1) as f64, maximum.as_secs_f64() * 1000.0);
+    output::benchmark(
+        sent,
+        started.elapsed().as_secs_f64(),
+        total.as_secs_f64() * 1000.0 / sent.max(1) as f64,
+        maximum.as_secs_f64() * 1000.0,
+    );
     Ok(())
 }
 
 pub(in crate::cli) fn benchmark(options: BenchmarkOptions) -> ExitCode {
-    finish(with_session(options.target, |session| benchmark_run(session, options)))
+    finish(with_session(&options.target, options.style, |session| {
+        benchmark_run(session, &options)
+    }))
 }

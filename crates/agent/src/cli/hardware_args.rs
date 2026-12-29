@@ -1,5 +1,8 @@
-use crate::backend::openrgb::{Target, DEFAULT_ENDPOINT};
-use notify_light_core::ring::{Direction, LED_COUNT};
+use crate::backend::openrgb::{Selector, Target};
+use notify_light_core::{
+    config::{Config, Device, Rendering},
+    ring::{Direction, RingStyle, LED_COUNT},
+};
 use std::{ffi::OsString, net::SocketAddr};
 
 pub struct TestOptions {
@@ -7,6 +10,7 @@ pub struct TestOptions {
     pub led: Option<usize>,
     pub brightness: u8,
     pub direction: Direction,
+    pub style: RingStyle,
 }
 
 pub struct BenchmarkOptions {
@@ -14,11 +18,13 @@ pub struct BenchmarkOptions {
     pub frames: u32,
     pub fps: u32,
     pub direction: Direction,
+    pub style: RingStyle,
 }
 
 #[derive(Default)]
 pub struct HardwareArgs {
     pub apply: bool,
+    pub target_id: Option<String>,
     endpoint: Option<SocketAddr>,
     device: Option<u32>,
     zone: Option<u32>,
@@ -28,8 +34,13 @@ pub struct HardwareArgs {
     fps: Option<u32>,
 }
 
-fn value<T: std::str::FromStr>(input: &mut impl Iterator<Item = OsString>) -> Result<T, &'static str> {
-    input.next().and_then(|v| v.to_str()?.parse().ok()).ok_or("missing or invalid hardware option value")
+fn value<T: std::str::FromStr>(
+    input: &mut impl Iterator<Item = OsString>,
+) -> Result<T, &'static str> {
+    input
+        .next()
+        .and_then(|v| v.to_str()?.parse().ok())
+        .ok_or("missing or invalid hardware option value")
 }
 
 fn set<T>(slot: &mut Option<T>, v: T) -> Result<(), &'static str> {
@@ -40,13 +51,24 @@ fn set<T>(slot: &mut Option<T>, v: T) -> Result<(), &'static str> {
 }
 
 impl HardwareArgs {
-    pub fn parse(&mut self, arg: &str, input: &mut impl Iterator<Item = OsString>) -> Result<bool, &'static str> {
+    pub fn parse(
+        &mut self,
+        arg: &str,
+        input: &mut impl Iterator<Item = OsString>,
+    ) -> Result<bool, &'static str> {
         match arg {
             "--apply" => {
                 if self.apply {
                     return Err("--apply specified more than once");
                 }
                 self.apply = true;
+            }
+            "--target" => {
+                let id: String = value(input)?;
+                if id.is_empty() || id.starts_with('-') {
+                    return Err("missing target identifier");
+                }
+                set(&mut self.target_id, id)?;
             }
             "--endpoint" => {
                 let addr: SocketAddr = value(input)?;
@@ -67,70 +89,130 @@ impl HardwareArgs {
     }
 
     pub fn used(&self) -> bool {
-        self.apply || self.endpoint.is_some() || self.device.is_some() || self.zone.is_some()
-            || self.test_flags() || self.benchmark_flags()
+        self.target_id.is_some()
+            || self.apply
+            || self.endpoint.is_some()
+            || self.device.is_some()
+            || self.zone.is_some()
+            || self.test_flags()
+            || self.benchmark_flags()
     }
 
     fn test_flags(&self) -> bool {
         self.led.is_some() || self.brightness.is_some()
     }
-
     fn benchmark_flags(&self) -> bool {
         self.frames.is_some() || self.fps.is_some()
     }
 
-    fn endpoint(&self) -> SocketAddr {
-        self.endpoint.unwrap_or_else(|| DEFAULT_ENDPOINT.parse().expect("valid default SDK endpoint"))
-    }
-
-    pub fn discovery(&self) -> Result<SocketAddr, &'static str> {
-        if self.apply || self.device.is_some() || self.zone.is_some() || self.test_flags() || self.benchmark_flags() {
-            return Err("devices accepts only --endpoint and output options");
+    pub fn validate(&self, command: super::Command, json: bool) -> Result<(), &'static str> {
+        use super::Command::*;
+        match command {
+            Preview => {
+                if self.test_flags() || self.benchmark_flags() {
+                    return Err("test and benchmark options cannot be used with preview");
+                }
+                if self.apply && json {
+                    return Err("--json is unavailable with --apply");
+                }
+                if !self.apply
+                    && (self.endpoint.is_some() || self.device.is_some() || self.zone.is_some())
+                {
+                    return Err("physical hardware overrides require --apply");
+                }
+            }
+            Devices | Doctor => {
+                if self.apply
+                    || self.device.is_some()
+                    || self.zone.is_some()
+                    || self.test_flags()
+                    || self.benchmark_flags()
+                {
+                    return Err("discovery accepts only --endpoint and --target hardware options");
+                }
+            }
+            Test => {
+                if self.apply || self.benchmark_flags() || json {
+                    return Err("test does not accept --apply, --json or benchmark options");
+                }
+                if self.brightness.is_some_and(|n| !(1..=100).contains(&n))
+                    || self.led.is_some_and(|i| i >= LED_COUNT)
+                {
+                    return Err("brightness must be 1–100 and LED index must be 0–14");
+                }
+            }
+            Benchmark => {
+                if self.apply || self.test_flags() || json {
+                    return Err("benchmark does not accept --apply, --json or test options");
+                }
+                if self.frames.is_some_and(|n| !(2..=600).contains(&n))
+                    || self.fps.is_some_and(|n| !(1..=30).contains(&n))
+                {
+                    return Err("frames must be 2–600 and fps must be 1–30");
+                }
+            }
+            _ => {
+                if self.used() {
+                    return Err("hardware options require a hardware command");
+                }
+            }
         }
-        Ok(self.endpoint())
+        Ok(())
     }
 
-    fn target(&self) -> Result<Target, &'static str> {
+    pub fn endpoint(&self, config: &Config, device: Option<&Device>) -> SocketAddr {
+        self.endpoint.unwrap_or_else(|| config.endpoint(device))
+    }
+
+    pub fn target(&self, config: &Config, device: Option<&Device>) -> Result<Target, &'static str> {
+        let controller = match self.device {
+            Some(index) => Selector::Index(index),
+            None => Selector::Name(
+                device
+                    .ok_or("run nlight init or supply --device and --zone")?
+                    .controller
+                    .clone(),
+            ),
+        };
+        let zone = match self.zone {
+            Some(index) => Selector::Index(index),
+            None => Selector::Name(
+                device
+                    .ok_or("run nlight init or supply --device and --zone")?
+                    .zone
+                    .clone(),
+            ),
+        };
+        let serial = if self.device.is_none() {
+            device.and_then(|d| d.serial.clone())
+        } else {
+            None
+        };
         Ok(Target {
-            endpoint: self.endpoint(),
-            device: self.device.ok_or("explicit --device INDEX required")?,
-            zone: self.zone.ok_or("explicit --zone INDEX required")?,
+            endpoint: self.endpoint(config, device),
+            device: controller,
+            zone,
+            serial,
         })
     }
 
-    pub fn preview(&self) -> Result<Option<Target>, &'static str> {
-        if self.test_flags() || self.benchmark_flags() {
-            return Err("test and benchmark options cannot be used with preview");
-        }
-        if self.apply {
-            Ok(Some(self.target()?))
-        } else if self.used() {
-            Err("hardware options require --apply for preview")
-        } else {
-            Ok(None)
+    pub fn test(&self, target: Target, rendering: Rendering) -> TestOptions {
+        TestOptions {
+            target,
+            led: self.led,
+            brightness: self.brightness.unwrap_or(25),
+            direction: rendering.direction,
+            style: rendering.style,
         }
     }
 
-    pub fn test(&self, direction: Direction) -> Result<TestOptions, &'static str> {
-        if self.apply || self.benchmark_flags() {
-            return Err("test does not accept --apply or benchmark options");
+    pub fn benchmark(&self, target: Target, rendering: Rendering) -> BenchmarkOptions {
+        BenchmarkOptions {
+            target,
+            frames: self.frames.unwrap_or(100),
+            fps: self.fps.unwrap_or(rendering.fps),
+            direction: rendering.direction,
+            style: rendering.style,
         }
-        let brightness = self.brightness.unwrap_or(25);
-        if !(1..=100).contains(&brightness) || self.led.is_some_and(|i| i >= LED_COUNT) {
-            return Err("brightness must be 1–100 and LED index must be 0–14");
-        }
-        Ok(TestOptions { target: self.target()?, led: self.led, brightness, direction })
-    }
-
-    pub fn benchmark(&self, direction: Direction) -> Result<BenchmarkOptions, &'static str> {
-        if self.apply || self.test_flags() {
-            return Err("benchmark does not accept --apply or test options");
-        }
-        let frames = self.frames.unwrap_or(100);
-        let fps = self.fps.unwrap_or(15);
-        if !(2..=600).contains(&frames) || !(1..=30).contains(&fps) {
-            return Err("frames must be 2–600 and fps must be 1–30");
-        }
-        Ok(BenchmarkOptions { target: self.target()?, frames, fps, direction })
     }
 }

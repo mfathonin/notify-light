@@ -12,6 +12,8 @@ The agent entry point delegates to `cli/mod.rs`. Argument parsing and command de
 |---|---|
 | `notify-light -v`, `notify-light --version` | Print the binary version. |
 | `notify-light -h`, `notify-light --help` | Show help; also the default when no command is supplied. |
+| `notify-light init` | Create a configuration interactively; use `--defaults` for an offline template. |
+| `notify-light config validate` | Validate TOML, references and constraints offline. |
 | `notify-light status` | Inspect local configuration availability and report the foundation's runtime and hardware state. |
 | `notify-light doctor` | Inspect the host OS/architecture, configuration availability and whether an OpenRGB executable is discoverable on PATH. |
 | `notify-light preview --idle` | Render the normal reference-ring frame without hardware access. |
@@ -32,11 +34,11 @@ Inspection options work before or after the command.
 | `--json` | Write a single JSON report to stdout, including on inspection failures. Errors go to stderr. |
 | `--no-color` | Disable color; output also respects NO_COLOR, non-TTY stdout and TERM=dumb. |
 
-The configuration parser, enrollment, agent daemon, automated OpenRGB lifecycle and central server are not implemented yet. Configuration inspection checks only whether the path points to a readable regular file; no file contents are parsed or displayed. The OpenRGB check is passive and does not execute the program. OpenRGB is optional at this stage. Linux x86_64 is the first release target.
+Enrollment, agent daemon, automated OpenRGB lifecycle and central server are not implemented yet. Configuration inspection validates readable TOML without displaying its contents. See [configuration](configuration.md). Use `doctor --hardware` for an explicit read-only SDK check, including configured target suitability. The OpenRGB check is passive and does not execute the program. OpenRGB is optional at this stage. Linux x86_64 is the first release target.
 
 ## Reference ring preview
 
-By default the local renderer produces a single simulated frame. No configuration is read, no OpenRGB connection is opened, no processes are started, and no LEDs are changed unless explicitly applying a hardware frame. The preview accepts finite decimal percentages in the range 0–100, including fractional values. It uses fixed prototype settings rather than claiming a configurable layout editor.
+By default the local renderer produces a single simulated frame. Configuration is read when present; no OpenRGB connection is opened, no processes are started, and no LEDs are changed unless explicitly applying a hardware frame. The preview accepts finite decimal percentages in the range 0–100, including fractional values. It uses the reference-ring renderer with configurable preset, start offset and direction.
 
 ```sh
 notify-light preview --idle
@@ -46,7 +48,7 @@ notify-light preview --progress 73.5 --direction reverse
 notify-light preview --progress 100 --json
 ```
 
-Choose exactly one of `--idle` or `--progress PERCENT`. For progress, `--direction forward` (default) traverses increasing physical indices from LED 1, wrapping at the end; `reverse` traverses decreasing physical indices from LED 14, mirroring the forward sequence around LED 0. The start offset is measured in the selected direction from LED 0. This is a logical direction, not a verified clockwise orientation. `--config` is not accepted for preview. Output is plain text by default, readable without color; `--json` emits one frame document with schema version 1. The `colors` array contains 15 RGB hex strings ordered by zero-based physical LED index; `simulation` is always true. Idle has null `progress_percent` and `direction`, while active 0% uses the dimmed base. Invalid inputs exit 2.
+Choose exactly one of `--idle` or `--progress PERCENT`. For progress, `--direction forward` (default) traverses increasing physical indices from LED 1, wrapping at the end; `reverse` traverses decreasing physical indices from LED 14, mirroring the forward sequence around LED 0. The start offset is measured in the selected direction from LED 0. This is a logical direction, not a verified clockwise orientation. `--config` selects an alternate file; `--target ID` selects a configured device. Output is plain text by default, readable without color; `--json` emits one frame document with schema version 1. The `colors` array contains 15 RGB hex strings ordered by zero-based physical LED index; `simulation` is always true. Idle has null `progress_percent` and `direction`, while active 0% uses the dimmed base. Invalid inputs exit 2.
 
 The raw idle color is #B7972D; active unfilled LEDs are dimmed to 43% (#4F4113). Full progress uses #2563EB. The first LED blends in with fractional coverage, capped at 60% opacity until the final LED starts filling; its cap then rises continuously to 100% as the ring closes. The moving end uses a separate fractional coverage blend: 60% opacity at half coverage, with continuous transitions at whole LED boundaries. At exact whole-LED progress the last covered LED is fully lit, except when it is the capped starting LED; at 100% all 15 LEDs are fully blue. No additional gamma/white-balance correction is applied at this stage. Actual optical appearance and direction require hardware acceptance.
 
@@ -56,7 +58,7 @@ See [hardware acceptance](hardware-acceptance.md) for prerequisites and manual c
 The prototype uses a loopback TCP SDK server, normally `127.0.0.1:6742`. Override
 the numeric loopback address and port with `--endpoint IP:PORT`. Discovery
 supports `--json`; write commands currently use human-readable output.
-All writes require explicit device and zone indices, an already configured
+All writes require a uniquely matched configured device/zone or explicit indices, an already configured
 linear 15-LED zone and active Direct mode. No profile is saved and no sizing,
 mode switching, process control or service installation is implicit.
 
@@ -70,11 +72,11 @@ nlight benchmark --device 0 --zone 1 --frames 120 --fps 15
 nlight preview --idle --apply --device 0 --zone 1
 ```
 
-The tester starts at LED 1 (forward) or LED 14 (reverse) and accepts n/p, a zero-based LED index, b PERCENT,
+With the default offset the tester starts at LED 1 (forward) or LED 14 (reverse) and accepts n/p, a zero-based LED index, b PERCENT,
 or q (press Enter after each command). With `--led` it holds a single red LED for
 one second. The benchmark sweeps 0–100% using one SDK connection and caps
-submission at 30 FPS (2–600 frames). Test and benchmark restore the reference idle
-frame on normal completion and attempt restoration for SIGINT/SIGTERM when the
+submission at 30 FPS (2–600 frames), default 20 FPS. Test and benchmark restore the reference idle
+frame from the selected preset on normal completion and attempt restoration for SIGINT/SIGTERM when the
 connection remains valid. A one-shot apply intentionally leaves its frame visible;
 use an explicit idle apply to clear it. SDK v3–5 submissions have no hardware
 acknowledgement. An error or hard kill may leave the last visible frame in place.
@@ -86,30 +88,32 @@ Do not rescan, hotplug or run another writer during an active session.
 |---|---|
 | 0 | Command or inspection completed; warnings can still be present. It does not imply a connected or healthy agent. |
 | 2 | Invalid command or argument. |
-| 3 | Explicitly selected config is missing, or config path is not a readable regular file. |
+| 3 | Missing required configuration, invalid/unreadable configuration, target selection or initialization failure. |
 | 4 | Doctor detected an unsupported release target. |
 | 5 | SDK connection, discovery, target validation, frame submission or session cleanup failed/interrupted. |
 
-A missing default config is a warning rather than an error until configuration is required. A missing OpenRGB executable is a warning in doctor. If multiple errors occur, the configuration error takes precedence.
+A missing default config is a warning for inspection and uses built-in rendering defaults for legacy commands with explicit indices; config validate requires a file. A missing OpenRGB executable is a warning in doctor. If multiple errors occur, the configuration error takes precedence.
 
 ## Machine-readable reports
 
-Schema version 1 includes the command, inspection result (`ok`, `warning` or `error`), binary version, runtime and hardware state, plus the configuration path, availability and content-validation flag. Doctor adds host OS, architecture, release target boolean and OpenRGB discovery state. JSON paths use UTF-8 with lossy conversion for non-UTF-8 paths. An example status report for a readable file:
+Schema version 1 includes the command, inspection result (`ok`, `warning` or `error`), binary version, runtime and hardware state, plus the configuration path, availability and content-validation flag. Doctor adds host OS, architecture, release target boolean and OpenRGB discovery state. JSON paths use UTF-8 with lossy conversion for non-UTF-8 paths. An example status report for a valid offline template without a default target:
 
 ```json
 {
   "schema_version": 1,
   "command": "status",
-  "result": "ok",
+  "result": "warning",
   "version": "0.0.1",
   "runtime": "not_implemented",
   "hardware": "not_checked",
   "config": {
     "path": "/etc/notify-light/config.toml",
     "state": "readable",
-    "content_validated": false
+    "content_validated": true,
+    "target_configured": false
   }
 }
 ```
 
 Schemas may evolve during pre-1.0 development. No credentials or configuration contents are included.
+

@@ -7,10 +7,13 @@ static CANCELLED: AtomicBool = AtomicBool::new(false);
 mod linux {
     use super::*;
     use std::{
-        ffi::c_int,
+        ffi::{c_int, c_void},
         fs::{File, OpenOptions},
         io::{self, Read},
-        os::{fd::AsRawFd, unix::{fs::OpenOptionsExt, net::UnixStream}},
+        os::{
+            fd::AsRawFd,
+            unix::{fs::OpenOptionsExt, net::UnixStream},
+        },
         sync::{atomic::AtomicI32, OnceLock},
     };
 
@@ -35,7 +38,7 @@ mod linux {
     extern "C" {
         fn signal(sig: c_int, handler: usize) -> usize;
         fn poll(fds: *mut PollFd, count: usize, timeout: c_int) -> c_int;
-        fn write(fd: c_int, buf: *const u8, count: usize) -> isize;
+        fn write(fd: c_int, buf: *const c_void, count: usize) -> isize;
         fn __errno_location() -> *mut c_int;
     }
 
@@ -57,7 +60,7 @@ mod linux {
                 let errno = __errno_location();
                 let saved = *errno;
                 let byte = 1u8;
-                let _ = write(fd, &byte, 1);
+                let _ = write(fd, (&byte as *const u8).cast(), 1);
                 *errno = saved;
             }
         }
@@ -66,7 +69,9 @@ mod linux {
     pub fn install() -> Result<(), String> {
         let (reader, writer) = UnixStream::pair().map_err(|e| e.to_string())?;
         writer.set_nonblocking(true).map_err(|e| e.to_string())?;
-        WAKEUP.set(Wakeup { reader, writer }).map_err(|_| "cancellation already installed")?;
+        WAKEUP
+            .set(Wakeup { reader, writer })
+            .map_err(|_| "cancellation already installed")?;
         let wakeup = WAKEUP.get().ok_or("cancellation not installed")?;
         WAKE_FD.store(wakeup.writer.as_raw_fd(), Ordering::Relaxed);
 
@@ -106,8 +111,16 @@ mod linux {
                     return Ok(None);
                 }
                 let mut fds = [
-                    PollFd { fd: self.file.as_raw_fd(), events: POLLIN, revents: 0 },
-                    PollFd { fd: wakeup.reader.as_raw_fd(), events: POLLIN, revents: 0 },
+                    PollFd {
+                        fd: self.file.as_raw_fd(),
+                        events: POLLIN,
+                        revents: 0,
+                    },
+                    PollFd {
+                        fd: wakeup.reader.as_raw_fd(),
+                        events: POLLIN,
+                        revents: 0,
+                    },
                 ];
                 // SAFETY: both descriptors are live and the array is valid.
                 // An indefinite wait is woken by input or the signal handler.
@@ -140,7 +153,14 @@ mod linux {
                         }
                         line.push(byte[0]);
                     }
-                    Err(e) if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock) => continue,
+                    Err(e)
+                        if matches!(
+                            e.kind(),
+                            io::ErrorKind::Interrupted | io::ErrorKind::WouldBlock
+                        ) =>
+                    {
+                        continue
+                    }
                     Err(e) => return Err(e.to_string()),
                 }
             }

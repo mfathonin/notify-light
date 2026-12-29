@@ -3,19 +3,40 @@ mod discovery;
 mod protocol;
 
 pub use discovery::Device;
-pub use protocol::Result;
 use notify_light_core::ring::{Rgb, LED_COUNT};
-use protocol::{COUNT, CONTROLLER, NAME, REQUEST_VERSION, TIMEOUT, UPDATE_ZONE, VERSION};
-use std::{io::ErrorKind, net::{SocketAddr, TcpStream}};
+pub use protocol::Result;
+use protocol::{CONTROLLER, COUNT, NAME, REQUEST_VERSION, TIMEOUT, UPDATE_ZONE, VERSION};
+use std::{
+    io::ErrorKind,
+    net::{SocketAddr, TcpStream},
+};
 
-pub const DEFAULT_ENDPOINT: &str = "127.0.0.1:6742";
 const MAX_DEVICES: u32 = 128;
 
-#[derive(Clone, Copy)]
+pub enum Selector {
+    Index(u32),
+    Name(String),
+}
+
 pub struct Target {
     pub endpoint: SocketAddr,
-    pub device: u32,
-    pub zone: u32,
+    pub device: Selector,
+    pub serial: Option<String>,
+    pub zone: Selector,
+}
+
+fn unique_index<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Result<u32> {
+    let mut matches = items.iter().enumerate().filter(|(_, item)| predicate(item));
+    let (index, _) = matches
+        .next()
+        .ok_or("configured name not found; rediscover devices")?;
+    if matches.next().is_some() {
+        return Err(
+            "configured name is ambiguous; use a unique controller serial or explicit indices"
+                .into(),
+        );
+    }
+    Ok(index as u32)
 }
 
 pub struct Client {
@@ -29,14 +50,20 @@ impl Client {
         if !endpoint.ip().is_loopback() {
             return Err("SDK endpoint must be loopback".into());
         }
-        let mut stream = TcpStream::connect_timeout(&endpoint, TIMEOUT)
-            .map_err(|e| format!("cannot connect to SDK at {endpoint}: {e}; start or resume OpenRGB first"))?;
-        stream.set_write_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
+        let mut stream = TcpStream::connect_timeout(&endpoint, TIMEOUT).map_err(|e| {
+            format!("cannot connect to SDK at {endpoint}: {e}; start or resume OpenRGB first")
+        })?;
+        stream
+            .set_write_timeout(Some(TIMEOUT))
+            .map_err(|e| e.to_string())?;
         stream.set_nodelay(true).map_err(|e| e.to_string())?;
         protocol::send(&mut stream, 0, REQUEST_VERSION, &VERSION.to_le_bytes())?;
-        let version = protocol::scalar(&protocol::receive(&mut stream, 0, REQUEST_VERSION)?)?.min(VERSION);
+        let version =
+            protocol::scalar(&protocol::receive(&mut stream, 0, REQUEST_VERSION)?)?.min(VERSION);
         if version < 3 {
-            return Err(format!("unsupported OpenRGB SDK version {version}; need v3–5 compatibility"));
+            return Err(format!(
+                "unsupported OpenRGB SDK version {version}; need v3–5 compatibility"
+            ));
         }
         protocol::send(&mut stream, 0, NAME, b"notify-light\0")?;
         protocol::send(&mut stream, 0, COUNT, &[])?;
@@ -50,28 +77,85 @@ impl Client {
             let body = protocol::receive(&mut stream, device, CONTROLLER)?;
             devices.push(discovery::parse(&body, version)?);
         }
-        Ok(Self { stream, version, devices })
+        Ok(Self {
+            stream,
+            version,
+            devices,
+        })
     }
 
-    pub fn select(self, target: Target) -> Result<Session> {
-        let device = self.devices.get(target.device as usize).ok_or("device index not found")?;
-        let zone = device.zones.get(target.zone as usize).ok_or("zone index not found")?;
-        if device.zones.iter().map(|zone| u64::from(zone.leds)).sum::<u64>() != device.led_count as u64 {
+    pub fn identify(&self, target: &Target) -> Result<(u32, u32)> {
+        let device_index = match &target.device {
+            Selector::Index(index) => *index,
+            Selector::Name(name) => unique_index(&self.devices, |dev| {
+                dev.name == *name
+                    && target
+                        .serial
+                        .as_ref()
+                        .is_none_or(|serial| dev.serial == *serial)
+            })?,
+        };
+        let device = self
+            .devices
+            .get(device_index as usize)
+            .ok_or("device index not found")?;
+        let zone_index = match &target.zone {
+            Selector::Index(index) => *index,
+            Selector::Name(name) => unique_index(&device.zones, |zone| zone.name == *name)?,
+        };
+        if device.zones.get(zone_index as usize).is_none() {
+            return Err("zone index not found".into());
+        }
+        Ok((device_index, zone_index))
+    }
+
+    pub fn resolve(&self, target: &Target) -> Result<(u32, u32)> {
+        let (device_index, zone_index) = self.identify(target)?;
+        let device = &self.devices[device_index as usize];
+        let zone = &device.zones[zone_index as usize];
+        if device
+            .zones
+            .iter()
+            .map(|zone| u64::from(zone.leds))
+            .sum::<u64>()
+            != device.led_count as u64
+        {
             return Err("SDK zone and controller LED counts disagree".into());
         }
         if zone.leds != LED_COUNT as u32 || zone.kind != 1 {
-            return Err(format!("reference ring needs a linear {LED_COUNT}-LED zone; selected {} LEDs ({})", zone.leds, zone.kind_name()));
+            return Err(format!(
+                "reference ring needs a linear {LED_COUNT}-LED zone; selected {} LEDs ({})",
+                zone.leds,
+                zone.kind_name()
+            ));
         }
-        if !device.active_mode().is_some_and(|mode| mode.eq_ignore_ascii_case("direct")) {
-            return Err("selected controller is not in Direct mode; set it explicitly in OpenRGB first".into());
+        if !device
+            .active_mode()
+            .is_some_and(|mode| mode.eq_ignore_ascii_case("direct"))
+        {
+            return Err(
+                "selected controller is not in Direct mode; set it explicitly in OpenRGB first"
+                    .into(),
+            );
         }
-        Ok(Session { client: self, target, valid: true })
+        Ok((device_index, zone_index))
+    }
+
+    pub fn select(self, target: &Target) -> Result<Session> {
+        let (device, zone) = self.resolve(target)?;
+        Ok(Session {
+            client: self,
+            device,
+            zone,
+            valid: true,
+        })
     }
 }
 
 pub struct Session {
     client: Client,
-    target: Target,
+    device: u32,
+    zone: u32,
     valid: bool,
 }
 
@@ -96,8 +180,12 @@ impl Session {
             return Err("SDK session invalidated; no further writes attempted".into());
         }
         let result = self.check_connection().and_then(|()| {
-            protocol::send(&mut self.client.stream, self.target.device, UPDATE_ZONE,
-                &protocol::zone_frame(self.target.zone, frame))
+            protocol::send(
+                &mut self.client.stream,
+                self.device,
+                UPDATE_ZONE,
+                &protocol::zone_frame(self.zone, frame),
+            )
         });
         if result.is_err() {
             self.valid = false;

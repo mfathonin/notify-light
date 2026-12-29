@@ -8,5 +8,10 @@ edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/mfathonin/notify-light"
 
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+
 [profile.release]
 strip = true
+

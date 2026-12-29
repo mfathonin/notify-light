@@ -1,7 +1,5 @@
-use super::hardware_args::{BenchmarkOptions, HardwareArgs, TestOptions};
-use crate::backend::openrgb::Target;
-use std::net::SocketAddr;
-use notify_light_core::ring::{Direction, Progress, RingState};
+use super::hardware_args::HardwareArgs;
+use notify_light_core::ring::{Direction, Progress};
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -15,6 +13,8 @@ pub enum Command {
     Devices,
     Test,
     Benchmark,
+    Init,
+    Config,
 }
 
 impl Command {
@@ -26,6 +26,8 @@ impl Command {
             Self::Devices => "devices",
             Self::Test => "test",
             Self::Benchmark => "benchmark",
+            Self::Init => "init",
+            Self::Config => "config validate",
         }
     }
 
@@ -37,6 +39,8 @@ impl Command {
             "devices" => Some(Self::Devices),
             "test" => Some(Self::Test),
             "benchmark" => Some(Self::Benchmark),
+            "init" => Some(Self::Init),
+            "config" => Some(Self::Config),
             _ => None,
         }
     }
@@ -47,11 +51,18 @@ pub enum Action {
     Version,
     Status,
     Doctor,
-    Preview(RingState),
-    Apply(RingState, Target),
-    Devices(SocketAddr),
-    Test(TestOptions),
-    Benchmark(BenchmarkOptions),
+    Validate,
+    Init {
+        defaults: bool,
+        modular: bool,
+        dry_run: bool,
+    },
+    Hardware {
+        command: Command,
+        hardware: HardwareArgs,
+        direction: Option<Direction>,
+        progress: Option<Progress>,
+    },
 }
 
 pub struct Args {
@@ -80,6 +91,8 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     let mut direction = None;
     let mut idle = false;
     let mut hardware = HardwareArgs::default();
+    let (mut defaults, mut modular, mut dry_run, mut validate, mut probe) =
+        (false, false, false, false, false);
 
     while let Some(arg) = input.next() {
         match arg.to_str().ok_or("invalid command or option encoding")? {
@@ -87,6 +100,11 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             "-v" | "--version" => version = true,
             "--json" => json = true,
             "--no-color" => no_color = true,
+            "--defaults" if !defaults => defaults = true,
+            "--modular" if !modular => modular = true,
+            "--dry-run" if !dry_run => dry_run = true,
+            "--hardware" if !probe => probe = true,
+            "validate" if command == Some(Command::Config) && !validate => validate = true,
             "--idle" => {
                 if idle {
                     return Err("idle specified more than once");
@@ -99,7 +117,9 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
                 }
                 let value = input.next().ok_or("missing progress percentage")?;
                 progress = Some(
-                    value.to_str().and_then(|s| s.parse::<f64>().ok())
+                    value
+                        .to_str()
+                        .and_then(|s| s.parse::<f64>().ok())
                         .and_then(Progress::from_percent)
                         .ok_or("progress must be a number from 0 to 100")?,
                 );
@@ -151,51 +171,69 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         return Err("choose either help or version");
     }
 
-    let render_command = matches!(command, Some(Command::Preview | Command::Test | Command::Benchmark));
-    let hardware_command = matches!(command, Some(Command::Preview | Command::Devices | Command::Test | Command::Benchmark));
-    if (!render_command && direction.is_some()) || (command != Some(Command::Preview) && (progress.is_some() || idle)) {
+    let render_command = matches!(
+        command,
+        Some(Command::Preview | Command::Test | Command::Benchmark)
+    );
+    let hardware_command = matches!(
+        command,
+        Some(Command::Preview | Command::Devices | Command::Test | Command::Benchmark)
+    );
+    if (!render_command && direction.is_some())
+        || (command != Some(Command::Preview) && (progress.is_some() || idle))
+    {
         return Err("rendering options are not valid for this command");
     }
-    if !hardware_command && hardware.used() {
-        return Err("hardware options require a hardware command");
+    if (defaults || modular || dry_run) && command != Some(Command::Init) {
+        return Err("initialization options require init");
     }
-    if hardware_command && config.is_some() {
-        return Err("prototype hardware and preview commands do not read configuration");
+    if probe && command != Some(Command::Doctor) {
+        return Err("--hardware requires doctor");
+    }
+    if !hardware_command && !probe && hardware.used() {
+        return Err("hardware options require a hardware command");
     }
 
     let action = if help {
         Action::Help(command)
     } else if version {
         Action::Version
-    } else if command == Some(Command::Preview) {
-        let state = match (idle, progress, direction) {
-            (true, None, None) => RingState::Idle,
-            (false, Some(progress), direction) => RingState::Progress(progress, direction.unwrap_or(Direction::Forward)),
-            _ => return Err("preview requires --idle or --progress PERCENT; direction applies only to progress"),
-        };
-        match hardware.preview()? {
-            Some(target) if !json => Action::Apply(state, target),
-            Some(_) => return Err("--json is unavailable with --apply"),
-            None => Action::Preview(state),
+    } else if hardware_command || probe {
+        let command = command.expect("hardware command");
+        hardware.validate(command, json)?;
+        if command == Command::Preview
+            && (idle == progress.is_some() || (idle && direction.is_some()))
+        {
+            return Err(
+                "preview requires --idle or --progress PERCENT; direction applies only to progress",
+            );
         }
-    } else if command == Some(Command::Devices) {
-        Action::Devices(hardware.discovery()?)
-    } else if command == Some(Command::Test) {
+        Action::Hardware {
+            command,
+            hardware,
+            direction,
+            progress,
+        }
+    } else if command == Some(Command::Init) {
         if json {
-            return Err("--json is unavailable with test");
+            return Err("--json is unavailable with init");
         }
-        Action::Test(hardware.test(direction.unwrap_or(Direction::Forward))?)
-    } else if command == Some(Command::Benchmark) {
-        if json {
-            return Err("--json is unavailable with benchmark");
+        Action::Init {
+            defaults,
+            modular,
+            dry_run,
         }
-        Action::Benchmark(hardware.benchmark(direction.unwrap_or(Direction::Forward))?)
+    } else if command == Some(Command::Config) {
+        if !validate {
+            return Err("config requires validate");
+        }
+        Action::Validate
     } else if command == Some(Command::Status) {
         Action::Status
     } else if command == Some(Command::Doctor) {
         Action::Doctor
     } else if config.is_some() || json {
-        return Err("status or doctor is required for inspection options");
+        return Err("a command is required for inspection options");
     } else {
         Action::Help(None)
     };
