@@ -1,3 +1,4 @@
+pub mod hardware;
 pub mod preview;
 
 use crate::cli::Command;

@@ -1,3 +1,4 @@
+pub mod hardware;
 pub(super) mod doctor;
 pub(super) mod preview;
 pub(super) mod status;

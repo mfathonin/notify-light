@@ -25,7 +25,7 @@ pub fn print(state: RingState, frame: &[Rgb; LED_COUNT], json: bool) {
     println!("Layout     {LED_COUNT}-LED reference ring");
     println!("State      {name}");
     if let (Some(percent), Some(direction)) = (progress, direction) {
-        println!("Progress   {percent}%\nDirection  {}\nStart LED  {START_OFFSET}", direction.name());
+        println!("Progress   {percent}%\nDirection  {}\nStart LED  {}", direction.name(), direction.index_at(0));
     }
     println!("\nLED colors (zero-based physical index)");
     for (row, colors) in frame.chunks(5).enumerate() {

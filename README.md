@@ -2,7 +2,7 @@
 
 A lightweight, power-aware, self-hosted visual notification platform for homelabs. Turn infrastructure events into customizable physical RGB notifications.
 
-**Status:** experimental CLI foundation; [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1) is available for Linux AMD64. No agent runtime or hardware control is implemented yet.
+**Status:** experimental CLI foundation; [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1) is available for Linux AMD64. The published foundation release has no agent runtime or hardware control; development adds explicit OpenRGB SDK sessions.
 
 ## Why
 
@@ -37,7 +37,7 @@ cargo run --locked -p notify-light -- status
 cargo run --locked -p notify-light -- doctor --json
 ```
 
-`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The standalone installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes.
+`status` and `doctor` perform read-only inspection. They do not start an agent, probe LEDs, run OpenRGB or validate the contents of the configuration file. The default configuration path is `/etc/notify-light/config.toml`; `-c` / `--config` overrides it. The standalone installer supplies an optional `nlight` shorthand without replacing an existing command. See [CLI reference](docs/cli.md) for output, flags and exit codes, and [hardware acceptance](docs/hardware-acceptance.md) for experimental SDK commands.
 
 ## Installation
 

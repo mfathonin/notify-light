@@ -1,6 +1,7 @@
 mod args;
 mod commands;
 mod help;
+mod hardware_args;
 
 pub(crate) use args::Command;
 
@@ -37,5 +38,9 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
         Action::Status => commands::status::run(config, json, no_color),
         Action::Doctor => commands::doctor::run(config, json, no_color),
         Action::Preview(preview) => commands::preview::run(preview, json),
+        Action::Apply(state, target) => commands::hardware::apply(state, target),
+        Action::Devices(endpoint) => commands::hardware::devices(endpoint, json),
+        Action::Test(options) => commands::hardware::test(options),
+        Action::Benchmark(options) => commands::hardware::benchmark(options),
     }
 }

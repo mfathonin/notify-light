@@ -24,6 +24,22 @@ Events distinguish determinate progress, unknown progress, persistent alerts, co
 
 Per-device color calibration is a planned local rendering stage, independent of logical presets, UI theme and layout geometry. Apply correction once before backend output; direct raw prototype colors are not corrected twice. Native effects follow backend capabilities; preserve a mode that needs no idle frame updates. See DESIGN.md for the planned interaction model.
 
+## OpenRGB SDK prototype
+
+The agent implements a small synchronous client for OpenRGB SDK protocol versions
+3–5 using the Rust standard library. It requests controller metadata, validates
+an explicit target, and sends zone-local RGB frames on a single TCP connection.
+This avoids process startup and a new asynchronous dependency for every frame;
+the trade-off is maintaining a bounded wire parser against the
+[upstream SDK specification](https://github.com/CalcProgrammer1/OpenRGB/blob/master/Documentation/OpenRGBSDK.md).
+It is not a replacement for OpenRGB, a full SDK implementation, or a daemon.
+The renderer in core does not know about the SDK. A newer SDK must negotiate
+backward-compatible indexed IDs. No automatic mode or zone-size changes occur.
+Stop on unsolicited SDK data or a socket error, rather than retrying stale
+indices. With indexed IDs, concurrent hotplug/rescan is unsupported and cannot
+be made race-free by checking the socket alone. Session writes are foreground
+and bounded; no process is kept alive by notify-light.
+
 ## Power aware hardware sessions
 
 OpenRGB can be initialized once, then suspended while idle where validated. Resume before SDK commands; a TCP connection cannot itself resume a suspended server. Keep one serialized writer per controller, coalesce redundant frames, prefer hardware-native effects, and support on-demand/terminated fallback. Verify same-PID resume, breathing, physical frame rate and idle residency before promising a warm-standby policy. Recover safely from errors and stale hardware handles, and do not leave a suspended process blocking shutdown. Bind OpenRGB to loopback; do not expose its SDK directly.

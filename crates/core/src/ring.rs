@@ -26,6 +26,15 @@ pub enum Direction {
 }
 
 impl Direction {
+    /// Map traversal steps to physical LEDs, mirroring about the LED 0 origin.
+    pub fn index_at(self, step: usize) -> usize {
+        let forward = (START_OFFSET + step % LED_COUNT) % LED_COUNT;
+        match self {
+            Self::Forward => forward,
+            Self::Reverse => (LED_COUNT - forward) % LED_COUNT,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Forward => "forward",
@@ -93,10 +102,7 @@ fn progress_frame(progress: Progress, direction: Direction) -> [Rgb; LED_COUNT] 
         } else {
             opacity
         };
-        let index = match direction {
-            Direction::Forward => (START_OFFSET + step) % LED_COUNT,
-            Direction::Reverse => (START_OFFSET + LED_COUNT - step) % LED_COUNT,
-        };
+        let index = direction.index_at(step);
         frame[index] = base.blend(ACTIVE, opacity);
     }
 

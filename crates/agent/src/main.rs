@@ -1,3 +1,4 @@
+mod backend;
 mod build_info;
 mod cli;
 mod output;
