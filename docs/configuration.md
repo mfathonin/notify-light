@@ -164,14 +164,18 @@ The optional completion table is part of each visual preset. Old configurations
 remain valid and use the defaults shown above; individual fields may also be
 omitted. Newly initialized configurations include these defaults.
 
-- `color`: raw peak RGB color; the breathing trough is 25% of that color.
+- `color`: raw peak success RGB color. Each breath crossfades between the
+  preset's dimmed idle color (idle RGB scaled by `base_brightness`) and this
+  success color; the default base is #4F4113 (43% of #B7972D).
 - `duration_ms`: total animation time, including a 250 ms entry from full
   progress and a 500 ms return to the exact idle color. Accepts 1500–7000 ms.
 - `repetitions`: 1–5 full breathing cycles, each at least 750 ms. For example,
   five cycles require at least 4500 ms. The CLI validates this relationship.
 - The enclosing preset's `fps` controls sampling (default 20); low rates
-  can miss peaks. `base_brightness` and `boundary_opacity` remain progress
-  rendering controls, not global brightness caps.
+  can miss peaks. `base_brightness` controls the shared dimmed idle base,
+  not a global brightness cap; a value of 0 permits a black trough.
+  `boundary_opacity` affects progress only. The final idle frame uses the
+  unscaled idle color.
 
 Use `nlight preview --complete` to inspect the timeline offline, or add
 `--apply` to run it on the selected device. No native OpenRGB mode change is

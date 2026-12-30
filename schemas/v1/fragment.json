@@ -134,7 +134,7 @@
           },
           "base_brightness": {
             "type": "integer",
-            "description": "Dimmed base brightness (percent).",
+            "description": "Dimmed idle base brightness for progress and completion (percent).",
             "minimum": 0,
             "maximum": 100,
             "default": 43
@@ -158,7 +158,7 @@
             "properties": {
               "color": {
                 "type": "string",
-                "description": "Peak RGB color of completion breaths.",
+                "description": "Peak RGB success color, crossfaded with the dimmed idle base.",
                 "pattern": "^#[0-9A-Fa-f]{6}$",
                 "default": "#22C55E"
               },

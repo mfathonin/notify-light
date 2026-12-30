@@ -77,7 +77,7 @@ def schemas():
     }, ("led_count", "start_offset", "direction"))
     color = lambda description, default: string(description, pattern="^#[0-9A-Fa-f]{6}$", default=default)
     completion = obj({
-        "color": color("Peak RGB color of completion breaths.", ring_rgb("COMPLETION")),
+        "color": color("Peak RGB success color, crossfaded with the dimmed idle base.", ring_rgb("COMPLETION")),
         "duration_ms": number("Total completion time including entry and return to idle (milliseconds).", integer(RING, "MIN_COMPLETION_MS"), integer(RING, "MAX_COMPLETION_MS"), integer(RING, "DEFAULT_COMPLETION_MS")),
         "repetitions": number("Number of breathing cycles; each requires at least 750 ms plus 750 ms total for transitions.", 1, integer(RING, "MAX_COMPLETION_REPETITIONS"), integer(RING, "DEFAULT_COMPLETION_REPETITIONS")),
     })
@@ -105,7 +105,7 @@ def schemas():
     preset = obj({
         "idle_color": color("Raw idle RGB color.", ring_rgb("IDLE")),
         "active_color": color("Raw progress RGB color.", ring_rgb("ACTIVE")),
-        "base_brightness": number("Dimmed base brightness (percent).", 0, 100, ring_percent("BASE_BRIGHTNESS")),
+        "base_brightness": number("Dimmed idle base brightness for progress and completion (percent).", 0, 100, ring_percent("BASE_BRIGHTNESS")),
         "boundary_opacity": number("Progress boundary opacity (percent).", 0, 100, ring_percent("BOUNDARY_OPACITY")),
         "fps": number("Target frame submission rate (FPS).", 1, 30, integer(SCHEMA, "DEFAULT_FPS")),
         "completion": described(completion, "Optional software-rendered completion effect; defaults apply to omitted fields."),

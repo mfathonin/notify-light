@@ -103,6 +103,13 @@ impl Default for RingStyle {
     }
 }
 
+impl RingStyle {
+    /// Dim the idle color for the base of progress and completion effects.
+    pub fn dimmed_idle(self) -> Rgb {
+        Rgb(0, 0, 0).blend(self.idle, self.base_brightness)
+    }
+}
+
 impl RingState {
     pub fn render(self, style: RingStyle) -> [Rgb; LED_COUNT] {
         match self {
@@ -113,7 +120,7 @@ impl RingState {
 }
 
 fn progress_frame(progress: Progress, direction: Direction, style: RingStyle) -> [Rgb; LED_COUNT] {
-    let base = Rgb(0, 0, 0).blend(style.idle, style.base_brightness);
+    let base = style.dimmed_idle();
     let filled = progress.percent() / 100.0 * LED_COUNT as f64;
     let mut frame = [base; LED_COUNT];
     // Keep the starting edge soft until the final LED closes the ring.
@@ -175,15 +182,17 @@ impl CompletionStyle {
     pub fn repetitions(self) -> u32 { self.repetitions }
     pub fn color(self) -> Rgb { self.color }
 
-    /// Start at full progress, breathe without black flashes, return to exact idle.
+    /// Crossfade from full progress through dimmed idle and success, then restore exact idle.
     /// Elapsed times after the deadline always render idle.
     pub fn frame(self, elapsed: std::time::Duration, style: RingStyle) -> [Rgb; LED_COUNT] {
         let ms = elapsed.as_secs_f64() * 1000.0;
         let enter = f64::from(COMPLETION_ENTER_MS);
         let end = f64::from(self.duration_ms);
         let fade = end - f64::from(COMPLETION_EXIT_MS);
-        // The progress base brightness is not a global brightness cap.
-        let trough = Rgb(0, 0, 0).blend(self.color, 0.25);
+        // Use the same dimmed amber (or configured idle color) as progress,
+        // so decreasing success intensity restores the background rather than
+        // fading the success color toward black.
+        let trough = style.dimmed_idle();
         let smooth = |t: f64| (1.0 - (std::f64::consts::PI * t).cos()) / 2.0;
         let color = if ms >= end {
             style.idle

@@ -62,9 +62,11 @@ The raw idle color is #B7972D; active unfilled LEDs are dimmed to 43% (#4F4113).
 
 `preview --complete` describes a deterministic software-rendered timeline without
 waiting or accessing hardware. Its JSON report contains the duration, repetitions,
-target FPS, LED count and start/peak/end colors rather than a single frame.
-By default, the 15 LEDs transition from full progress blue to three green
-breaths and back to exact idle amber in 4.5 seconds. The configured duration
+target FPS, LED count and start/base/peak/end colors rather than a single frame.
+By default, the 15 LEDs transition from full progress blue to dimmed idle
+amber, crossfade between that base and green three times, then fade from the
+dimmed base to exact idle amber in 4.5 seconds. The dimmed base is shared
+with progress and follows `base_brightness` (43% by default). The configured duration
 includes both transitions and cannot exceed 7 seconds. Completion is uniform
 across the ring; direction and offset do not affect it.
 

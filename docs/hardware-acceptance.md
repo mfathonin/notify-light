@@ -80,8 +80,9 @@ time nlight preview --complete --apply
 nlight backend status
 ```
 
-Confirm three smooth green breaths, no abrupt blackout with default colors,
-and exact reference idle after about 4.5 seconds of animation (command wall
+Confirm three smooth crossfades from dimmed idle amber to green and back,
+no abrupt blackout with default colors, and the final fade to full-brightness
+reference idle after about 4.5 seconds of animation (command wall
 time additionally includes connection and cleanup). Repeat and interrupt
 with Ctrl+C; idle should be restored when the session remains valid. Under
 external/suspend policy, verify the same backend PID resumes and suspends;
