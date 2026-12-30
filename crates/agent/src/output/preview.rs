@@ -47,3 +47,31 @@ pub fn print(state: RingState, frame: &[Rgb; LED_COUNT], offset: usize, json: bo
         println!("  {first:02}–{last:02}  {values}");
     }
 }
+
+/// Compact offline timeline summary; all 15 LEDs share each sampled color.
+pub fn completion(render: notify_light_core::config::Rendering, json: bool) {
+    use std::time::Duration;
+    let effect = render.completion;
+    let duration = effect.duration_ms();
+    let hex = |Rgb(r, g, b)| format!("#{r:02X}{g:02X}{b:02X}");
+    let color = hex(effect.color());
+    let base = hex(render.style.dimmed_idle());
+    let idle = hex(effect.frame(Duration::from_millis(u64::from(duration)), render.style)[0]);
+    let start = hex(effect.frame(Duration::ZERO, render.style)[0]);
+    if json {
+        println!(
+            r#"{{"schema_version":1,"command":"preview","simulation":true,"state":"complete","effect":"crossfade","duration_ms":{duration},"repetitions":{},"fps":{},"led_count":{LED_COUNT},"start_color":"{start}","base_color":"{base}","peak_color":"{color}","end_color":"{idle}"}}"#,
+            effect.repetitions(), render.fps
+        );
+    } else {
+        println!("notify-light preview\nSimulation only — no hardware accessed.\n");
+        println!("Effect       Completion (crossfade)");
+        println!("Duration     {:.2} s (including return to idle)", f64::from(duration) / 1000.0);
+        println!("Repetitions  {}", effect.repetitions());
+        println!("Target FPS   {}", render.fps);
+        println!("Entry        {start} → {base}");
+        println!("Crossfade    {base} ↔ {color}");
+        println!("Return       {base} → {idle}");
+        println!("Layout       {LED_COUNT} LEDs (uniform color)");
+    }
+}

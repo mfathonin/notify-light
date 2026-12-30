@@ -66,3 +66,28 @@ When possible, record CLI version, SDK protocol, controller/zone indices, LED
 count, benchmark output, observed animation and idle residency. Redact serial
 numbers, private hostnames and addresses before posting public results.
 
+
+
+## Completion acceptance
+
+With a configured 15-LED target in Direct mode and the dedicated loopback SDK:
+
+```sh
+nlight preview --complete
+nlight preview --complete --json
+nlight preview --progress 100 --apply
+time nlight preview --complete --apply
+nlight backend status
+```
+
+Confirm three smooth crossfades from dimmed idle amber to green and back,
+no abrupt blackout with default colors, and the final fade to full-brightness
+reference idle after about 4.5 seconds of animation (command wall
+time additionally includes connection and cleanup). Repeat and interrupt
+with Ctrl+C; idle should be restored when the session remains valid. Under
+external/suspend policy, verify the same backend PID resumes and suspends;
+a concurrent writer must be rejected. Compare with retain if appropriate.
+On an alternate configuration, validate customization and confirm that
+duration_ms = 7001 or insufficient duration for the repetitions is rejected
+offline before any SDK access. On a host without OpenRGB, the simulation and
+config validation should work without contacting hardware.

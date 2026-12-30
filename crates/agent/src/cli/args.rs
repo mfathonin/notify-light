@@ -67,6 +67,7 @@ pub enum Action {
         hardware: HardwareArgs,
         direction: Option<Direction>,
         progress: Option<Progress>,
+        complete: bool,
     },
 }
 
@@ -99,6 +100,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     let mut progress = None;
     let mut direction = None;
     let mut idle = false;
+    let mut complete = false;
     let mut hardware = HardwareArgs::default();
     let (mut offline, mut dry_run, mut validate, mut probe) = (false, false, false, false);
 
@@ -129,6 +131,12 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
                     return Err("idle specified more than once");
                 }
                 idle = true;
+            }
+            "--complete" => {
+                if complete {
+                    return Err("complete specified more than once");
+                }
+                complete = true;
             }
             "--progress" => {
                 if progress.is_some() {
@@ -212,7 +220,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         Some(Command::Preview | Command::Devices | Command::Test | Command::Benchmark)
     );
     if (!render_command && direction.is_some())
-        || (command != Some(Command::Preview) && (progress.is_some() || idle))
+        || (command != Some(Command::Preview) && (progress.is_some() || idle || complete))
     {
         return Err("rendering options are not valid for this command");
     }
@@ -234,10 +242,11 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         let command = command.expect("hardware command");
         hardware.validate(command, json)?;
         if command == Command::Preview
-            && (idle == progress.is_some() || (idle && direction.is_some()))
+            && (u8::from(idle) + u8::from(progress.is_some()) + u8::from(complete) != 1
+                || (progress.is_none() && direction.is_some()))
         {
             return Err(
-                "preview requires --idle or --progress PERCENT; direction applies only to progress",
+                "preview requires exactly one of --idle, --progress PERCENT or --complete; direction applies only to progress",
             );
         }
         Action::Hardware {
@@ -245,6 +254,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             hardware,
             direction,
             progress,
+            complete,
         }
     } else if command == Some(Command::Backend) {
         let operation = backend_operation.ok_or("backend requires list, status, suspend or resume")?;
