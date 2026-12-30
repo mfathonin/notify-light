@@ -7,9 +7,9 @@ Accepted for v0.2 development, building on [ADR 0006](0006-server-event-arbitrat
 Use SQLite as the single durable source of truth, with no external database
 service. The initial schema and parameterized statements live in
 `crates/server/sql/` and are exercised directly by the bounded CI check.
-The subsequent Rust storage adapter must use these same statements rather
-than a second implementation. This PR does not open a database from the agent
-or provide a running server; driver integration and deployment follow.
+The Rust storage adapter uses these same statements via rusqlite with bundled
+SQLite and no default driver features. The agent does not depend on the server
+or open a database. A running service and deployment are separate steps.
 
 - Each accepted, **normalized per-target** update is appended to an event
   ledger. SQLite assigns a monotonically increasing signed integer revision
@@ -38,15 +38,27 @@ or provide a running server; driver integration and deployment follow.
   Distinct out-of-order request IDs are accepted in server order; enforcing
   a producer-specific ordering policy is deferred to the ingress contract.
 
-Schema version 1 uses SQLite STRICT tables and RETURNING, requiring SQLite
-3.37 or newer. The connection owner must enable foreign keys and validate the
-schema version before using the database. Apply the transactional initial
-migration only to a new empty database; refuse unsupported versions.
-Future migrations, connection serialization, transaction boundaries for
-multi-target routing, input authorization, resource limits, backup/recovery
-and durability settings belong to the Rust adapter and server startup path.
-A caller should use one transaction, consume the returned revision or perform
-the duplicate lookup, and commit before reporting acceptance.
+Schema version 1 uses SQLite STRICT tables and RETURNING. The Rust connection
+owner enables foreign keys, disables trusted schema, uses FULL synchronous
+mode and a five-second busy timeout. It checks both application_id (NLIT)
+and user_version in an immediate transaction before migrating an empty
+database; refuse unknown databases and versions. The caller supplies an
+explicit path in a private application-owned directory; symlink database
+paths are refused. Directory creation, ownership and backup policy belong
+to server startup. Each acceptance is committed before a receipt is returned.
+The storage owner serializes mutations; multi-target routing transactions and
+authorization are deferred to ingress. Schema v1 has not been deployed yet.
+
+Limit eligible active notifications to 1024 per target. Reject an overflowing
+new active update inside the write transaction; reads fail rather than
+silently discard records if the limit is exceeded (including clock rollback).
+This is not a ledger retention limit. Expired rows remain in the projection
+until replaced or closed; retention and cleanup need a separate policy.
+
+Build the independent agent for MUSL as before. Test the SQLite-backed Rust
+server natively on the same AMD64 CI runner (the bundled driver compiles C);
+server image packaging will include both root and server-only license notices.
+No Python, SQLite system package or C compiler is required on agent hosts.
 
 Identifiers are bounded text at the SQL boundary. The application must still
 validate normalized identities, authorization and byte limits before binding.
@@ -61,4 +73,7 @@ the actual SQL against temporary SQLite databases, including database reopen,
 duplicate and conflicting requests, revision allocation, projection changes,
 expiry, terminal-event retries, draft transaction rollback and target isolation.
 It adds no runtime interpreter dependency, no extra CI runner and no artifacts.
-The existing Rust arbitration tests continue to cover priority selection.
+Rust tests also exercise the actual adapter, including durable reopen,
+conflicting retries, priority/expiry, terminal updates, incompatible databases,
+input validation and transactional capacity rejection. The existing arbitration
+tests continue to cover priority selection.

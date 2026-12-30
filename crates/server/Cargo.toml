@@ -8,3 +8,5 @@ publish = false
 
 [dependencies]
 notify-light-core = { path = "../core" }
+
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
