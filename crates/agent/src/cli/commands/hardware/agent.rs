@@ -48,7 +48,14 @@ pub(super) fn run(mut session: Option<&mut Session>, render: Rendering) -> Resul
     println!("notify-light agent\nInput: idle | progress PERCENT | complete | quit");
     let mut input = cancel::TerminalInput::open()?;
     while !cancel::cancelled() {
-        let Some(line) = event_line(&mut input)? else { break };
+        let Some(line) = match event_line(&mut input) {
+            Ok(line) => line,
+            Err(error) if error == "terminal command exceeds 256 bytes" => {
+                eprintln!("error: {error}");
+                continue;
+            }
+            Err(error) => return Err(error),
+        } else { break };
         if line.trim().is_empty() {
             continue;
         }

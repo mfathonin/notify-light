@@ -149,6 +149,43 @@ mod linux {
                     }
                     Ok(_) => {
                         if line.len() == MAX_COMMAND_BYTES {
+                            // Drain the rest of this malformed line so the
+                            // next read starts at the following event.
+                            loop {
+                                match self.file.read(&mut byte) {
+                                    Ok(0) => break,
+                                    Ok(_) if byte[0] == b'\n' => break,
+                                    Ok(_) => continue,
+                                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                                        let mut fds = [
+                                            PollFd {
+                                                fd: self.file.as_raw_fd(),
+                                                events: POLLIN,
+                                                revents: 0,
+                                            },
+                                            PollFd {
+                                                fd: wakeup.reader.as_raw_fd(),
+                                                events: POLLIN,
+                                                revents: 0,
+                                            },
+                                        ];
+                                        // SAFETY: both descriptors are live and the array is valid.
+                                        let result = unsafe { poll(fds.as_mut_ptr(), fds.len(), -1) };
+                                        if super::cancelled() || fds[1].revents != 0 {
+                                            return Ok(None);
+                                        }
+                                        if result < 0 {
+                                            let error = io::Error::last_os_error();
+                                            if error.kind() == io::ErrorKind::Interrupted {
+                                                continue;
+                                            }
+                                            return Err(error.to_string());
+                                        }
+                                    }
+                                    Err(e) => return Err(e.to_string()),
+                                }
+                            }
                             return Err("terminal command exceeds 256 bytes".into());
                         }
                         line.push(byte[0]);
