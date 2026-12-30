@@ -47,6 +47,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "notify-light-server"
+version = "0.1.1"
+dependencies = [
+ "notify-light-core",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"

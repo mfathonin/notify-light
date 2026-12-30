@@ -27,7 +27,7 @@ Make infrastructure activity visible without leaving resource-intensive RGB soft
 
 ## Development CLI
 
-The Cargo workspace contains the `notify-light-core` library and `notify-light` executable. The server crate is introduced with the server milestone. On a development machine with Rust/Cargo (not a managed hypervisor):
+The Cargo workspace contains the `notify-light-core` library and `notify-light` executable. During v0.2 development, the workspace also contains the `notify-light-server` domain library. It does not yet expose a server command or listener. On a development machine with Rust/Cargo (not a managed hypervisor):
 
 ```sh
 cargo build --locked --workspace

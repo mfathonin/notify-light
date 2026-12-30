@@ -1,5 +1,7 @@
 //! Hardware-independent rendering for the initial reference ring.
 
+pub use crate::progress::Progress;
+
 pub const LED_COUNT: usize = 15;
 pub const START_OFFSET: usize = 1;
 pub const IDLE: Rgb = Rgb(0xB7, 0x97, 0x2D);
@@ -55,24 +57,6 @@ impl Direction {
             Self::Forward => "forward",
             Self::Reverse => "reverse",
         }
-    }
-}
-
-/// A validated, determinate progress value; zero is active, not idle.
-#[derive(Clone, Copy, Debug)]
-pub struct Progress(f64);
-
-impl Progress {
-    pub fn from_percent(value: f64) -> Option<Self> {
-        if (0.0..=100.0).contains(&value) {
-            Some(Self(if value == 0.0 { 0.0 } else { value }))
-        } else {
-            None
-        }
-    }
-
-    pub fn percent(self) -> f64 {
-        self.0
     }
 }
 
