@@ -166,6 +166,9 @@ mod linux {
                             // Drain the rest of this malformed line so the
                             // next read starts at the following event.
                             loop {
+                                if super::cancelled() {
+                                    return Ok(None);
+                                }
                                 match self.file.read(&mut byte) {
                                     Ok(0) => break,
                                     Ok(_) if byte[0] == b'\n' => break,
