@@ -117,7 +117,7 @@ pub fn print_report(
     }
 }
 
-fn json_string(value: &str) -> String {
+pub(crate) fn json_string(value: &str) -> String {
     let mut escaped = String::from("\"");
     for c in value.chars() {
         match c {

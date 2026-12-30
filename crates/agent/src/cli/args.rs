@@ -1,4 +1,5 @@
 use super::hardware_args::HardwareArgs;
+use crate::backend::lifecycle::Operation;
 use notify_light_core::ring::{Direction, Progress};
 use std::{
     ffi::OsString,
@@ -15,6 +16,7 @@ pub enum Command {
     Benchmark,
     Init,
     Config,
+    Backend,
 }
 
 impl Command {
@@ -28,6 +30,7 @@ impl Command {
             Self::Benchmark => "benchmark",
             Self::Init => "init",
             Self::Config => "config validate",
+            Self::Backend => "backend",
         }
     }
 
@@ -41,6 +44,7 @@ impl Command {
             "benchmark" => Some(Self::Benchmark),
             "init" => Some(Self::Init),
             "config" => Some(Self::Config),
+            "backend" => Some(Self::Backend),
             _ => None,
         }
     }
@@ -52,6 +56,7 @@ pub enum Action {
     Status,
     Doctor,
     Validate,
+    Backend { operation: Operation, id: Option<String> },
     Init {
         offline: bool,
         dry_run: bool,
@@ -81,6 +86,8 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     .to_owned();
 
     let mut command = None;
+    let mut backend_operation = None;
+    let mut backend_id = None;
     let mut help = false;
     let mut version = false;
     let mut config = None;
@@ -153,6 +160,19 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
                 }
                 config = Some(PathBuf::from(path));
             }
+            value if command == Some(Command::Backend) && !value.starts_with('-') => {
+                if backend_operation.is_none() {
+                    backend_operation = Some(match value {
+                        "list" => Operation::List,
+                        "status" => Operation::Status,
+                        "suspend" => Operation::Suspend,
+                        "resume" => Operation::Resume,
+                        _ => return Err("backend requires list, status, suspend or resume"),
+                    });
+                } else if backend_id.replace(value.to_owned()).is_some() {
+                    return Err("only one backend identifier may be specified");
+                }
+            }
             value => {
                 if hardware.parse(value, &mut input)? {
                     continue;
@@ -212,6 +232,15 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             direction,
             progress,
         }
+    } else if command == Some(Command::Backend) {
+        let operation = backend_operation.ok_or("backend requires list, status, suspend or resume")?;
+        if operation == Operation::List && backend_id.is_some() {
+            return Err("backend list does not accept an identifier");
+        }
+        if json && !matches!(operation, Operation::List | Operation::Status) {
+            return Err("--json is available only with backend list/status");
+        }
+        Action::Backend { operation, id: backend_id }
     } else if command == Some(Command::Init) {
         if json {
             return Err("--json is unavailable with init");

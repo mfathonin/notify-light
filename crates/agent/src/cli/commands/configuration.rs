@@ -7,7 +7,7 @@ use std::{path::PathBuf, process::ExitCode};
 
 /// A missing implicit path retains the prototype's offline defaults; invalid
 /// or explicitly selected files never silently fall back.
-fn read(path: Option<PathBuf>) -> config::Result<Config> {
+pub(super) fn read(path: Option<PathBuf>) -> config::Result<Config> {
     let location = ConfigLocation::resolve(path);
     if location.inspect() == ConfigState::Missing && !location.explicit {
         return Ok(Config::template());
@@ -36,9 +36,10 @@ pub(in crate::cli) fn run(
         } else {
             None
         };
-        Ok::<_, String>((render, endpoint, target))
+        let lifecycle = crate::backend::lifecycle::policy(&config, endpoint);
+        Ok::<_, String>((render, endpoint, target, lifecycle))
     })();
-    let (render, endpoint, target) = match prepared {
+    let (render, endpoint, target, lifecycle) = match prepared {
         Ok(value) => value,
         Err(error) => {
             eprintln!("error: {error}");
@@ -47,19 +48,19 @@ pub(in crate::cli) fn run(
     };
     use super::{hardware as commands, preview};
     match command {
-        Command::Devices => commands::devices(endpoint, json),
+        Command::Devices => commands::devices(endpoint, json, lifecycle),
         Command::Preview => {
             let state = progress.map_or(RingState::Idle, |p| {
                 RingState::Progress(p, render.direction)
             });
             match target {
-                Some(target) => commands::apply(state, target, render.style),
+                Some(target) => commands::apply(state, target, render.style, lifecycle),
                 None => preview::run(state, render.style, json),
             }
         }
-        Command::Test => commands::test(hardware.test(target.expect("prepared target"), render)),
+        Command::Test => commands::test(hardware.test(target.expect("prepared target"), render), lifecycle),
         Command::Benchmark => {
-            commands::benchmark(hardware.benchmark(target.expect("prepared target"), render))
+            commands::benchmark(hardware.benchmark(target.expect("prepared target"), render), lifecycle)
         }
         _ => unreachable!("not a hardware command"),
     }

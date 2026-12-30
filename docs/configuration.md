@@ -132,8 +132,36 @@ explicit-index hardware workflows. Missing explicit config, malformed TOML,
 unknown fields, unsupported schema versions or invalid references fail before
 hardware access. Offline config validation is not a hardware guarantee.
 The opt-in hardware doctor checks discovery, target shape and Direct mode
-without submitting frames. No persistent runtime or automatic power management
-is introduced here.
+without submitting frames. No persistent runtime is introduced here. Power management is opt-in; see below.
+
+## Backend lifecycle
+
+Existing configurations remain unmanaged. Only OpenRGB is implemented; an
+optional `type = "openrgb"` is accepted. For a dedicated, externally started
+OpenRGB SDK server, explicitly opt in on the backend that owns the endpoint:
+
+```toml
+[backends.openrgb]
+type = "openrgb"
+endpoint = "127.0.0.1:6742"
+
+[backends.openrgb.lifecycle]
+management = "external"
+idle_policy = "retain"
+```
+
+Use `retain` for manual suspend/resume only, then change to `suspend` to
+automatically resume for writes and suspend after a successful foreground
+session. Both policies retain the last submitted LED frame. No process is
+started, killed or restarted by notify-light. A one-shot preview retains its
+requested frame; test and benchmark restore the configured idle frame.
+
+External management requires Linux AMD64 with pidfd support (Linux 5.3+),
+accessible procfs and permission to inspect and signal the actual OpenRGB
+executable owning the exact IPv4 loopback listener. No wildcard listener or
+duplicate managed endpoint is accepted. Use a dedicated server with no other
+RGB writers; all notify-light operations must use the same managed config.
+See [lifecycle acceptance and recovery](backend-lifecycle.md).
 
 ## Dependencies
 

@@ -1,11 +1,17 @@
 mod cancel;
 
 use crate::{
-    backend::openrgb::{Client, Result, Session, Target},
+    backend::{
+        lifecycle::SessionLease,
+        openrgb::{Client, Result, Session, Target},
+    },
     cli::hardware_args::{BenchmarkOptions, TestOptions},
     output::hardware as output,
 };
-use notify_light_core::ring::{Direction, Progress, Rgb, RingState, RingStyle, LED_COUNT};
+use notify_light_core::{
+    config::Lifecycle,
+    ring::{Direction, Progress, Rgb, RingState, RingStyle, LED_COUNT},
+};
 use std::{
     io::{self, IsTerminal, Write},
     net::SocketAddr,
@@ -28,12 +34,33 @@ fn connect(target: &Target) -> Result<Session> {
     Client::connect(target.endpoint)?.select(target)
 }
 
-pub(in crate::cli) fn devices(endpoint: SocketAddr, json: bool) -> ExitCode {
-    finish(Client::connect(endpoint).map(|client| output::devices(&client, json)))
+pub(in crate::cli) fn devices(endpoint: SocketAddr, json: bool, lifecycle: Lifecycle) -> ExitCode {
+    finish((|| {
+        let _lease = SessionLease::acquire(endpoint, lifecycle, false)?;
+        Client::connect(endpoint).map(|client| output::devices(&client, json))
+    })())
 }
 
-pub(in crate::cli) fn apply(state: RingState, target: Target, style: RingStyle) -> ExitCode {
-    finish(connect(&target).and_then(|mut session| {
+fn with_lifecycle(endpoint: SocketAddr, lifecycle: Lifecycle, run: impl FnOnce() -> Result<()>) -> Result<()> {
+    cancel::install()?;
+    let lease = SessionLease::acquire(endpoint, lifecycle, true)?;
+    let result = if cancel::cancelled() { Err("interrupted before LED updates".into()) } else { run() };
+    // A failed SDK operation may leave the last frame visible. Release the
+    // lease but leave the process running for explicit recovery in that case.
+    result?;
+    lease.finish()?;
+    if cancel::cancelled() {
+        return Err("interrupted".into());
+    }
+    Ok(())
+}
+
+pub(in crate::cli) fn apply(state: RingState, target: Target, style: RingStyle, lifecycle: Lifecycle) -> ExitCode {
+    finish(with_lifecycle(target.endpoint, lifecycle, || {
+        let mut session = connect(&target)?;
+        if cancel::cancelled() {
+            return Err("interrupted before LED updates".into());
+        }
         session.write(&state.render(style))?;
         output::submitted();
         Ok(())
@@ -58,7 +85,6 @@ fn with_session(
     style: RingStyle,
     run: impl FnOnce(&mut Session) -> Result<()>,
 ) -> Result<()> {
-    cancel::install()?;
     let mut session = connect(target)?;
     if cancel::cancelled() {
         return Err("interrupted before LED updates".into());
@@ -72,9 +98,6 @@ fn with_session(
     }
     result?;
     restored?;
-    if cancel::cancelled() {
-        return Err("interrupted".into());
-    }
     Ok(())
 }
 
@@ -137,15 +160,15 @@ fn test_run(session: &mut Session, options: &TestOptions) -> Result<()> {
     Ok(())
 }
 
-pub(in crate::cli) fn test(options: TestOptions) -> ExitCode {
+pub(in crate::cli) fn test(options: TestOptions, lifecycle: Lifecycle) -> ExitCode {
     if options.led.is_none() && !io::stdin().is_terminal() {
         eprintln!(
             "error: interactive test needs a terminal; use --led INDEX for a one-second test"
         );
         return ExitCode::from(2);
     }
-    finish(with_session(&options.target, options.style, |session| {
-        test_run(session, &options)
+    finish(with_lifecycle(options.target.endpoint, lifecycle, || {
+        with_session(&options.target, options.style, |session| test_run(session, &options))
     }))
 }
 
@@ -188,8 +211,8 @@ fn benchmark_run(session: &mut Session, options: &BenchmarkOptions) -> Result<()
     Ok(())
 }
 
-pub(in crate::cli) fn benchmark(options: BenchmarkOptions) -> ExitCode {
-    finish(with_session(&options.target, options.style, |session| {
-        benchmark_run(session, &options)
+pub(in crate::cli) fn benchmark(options: BenchmarkOptions, lifecycle: Lifecycle) -> ExitCode {
+    finish(with_lifecycle(options.target.endpoint, lifecycle, || {
+        with_session(&options.target, options.style, |session| benchmark_run(session, &options))
     }))
 }
