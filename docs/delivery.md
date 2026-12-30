@@ -71,25 +71,46 @@ This trust model authenticates releases to the project signing key, not directly
 
 ## Public project distribution
 
-The public umbrella is `projects.nararya.id`. The official installer endpoint is `https://projects.nararya.id/notify-light/install.sh`. Cloudflare handles HTTPS and an exact-path Single Redirect (HTTP 302) to the raw installer at a published, immutable release tag. GitHub Releases remains the binary source. No Worker, origin server, tunnel, or separate artifact store is required. The v0.1.0 promotion also exposes the editor schema aliases described below.
+The public umbrella is `projects.nararya.id`. The official installer endpoint is `https://projects.nararya.id/notify-light/install.sh`. Starting with v0.1.1, the immutable release tag contains a dedicated, tracked `dist/` tree whose paths mirror the public namespace. GitHub Releases remains the binary source; no Worker, origin server, tunnel or extra artifact store is needed. See [ADR 0005](adr/0005-public-distribution.md).
 
-The initial target is `https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh`. Once v0.1.0 is published and verified, the intended mappings share the immutable tag base `https://raw.githubusercontent.com/mfathonin/notify-light/v0.1.0/`:
+### Maintain the distribution tree
+
+After editing installer modules or schema sources, regenerate canonical files as applicable, then synchronize the public tree:
+
+```sh
+sh scripts/build-installer.sh
+python3 .github/scripts/config-schema.py
+python3 scripts/build-dist.py
+```
+
+Commit the generated files with the source changes. The existing CLI and Release workflows check canonical generation and exact public contents before building. The public directory contains only the seven approved files; extra paths and symlinks fail the check. Temporary binary archives and checksums are staged under ignored `target/delivery/`, never in `dist/`. The release assets and preview ZIP layout are unchanged. No Python is needed on installation hosts.
+
+### Cloudflare promotion
+
+Keep the existing redirect until the new signed release is published and direct tagged installation passes. Use one HTTPS Single Redirect with **Wildcard pattern**:
+
+| Setting | Value |
+|---|---|
+| Request URL | `https://projects.nararya.id/notify-light/*` |
+| Target URL | `https://raw.githubusercontent.com/mfathonin/notify-light/v0.1.1/dist/${1}` |
+| Status code | 302 |
+| Preserve query string | Disabled |
+
+One asterisk captures the remaining path, including nested schema paths. Do not use a moving branch or an unpublished tag. The hostname must be proxied. The installer revision and selected binary version are independent. A new release promotion changes only the tag in the target URL. The earlier v0.0.1 and v0.1.0 tags lack this distribution tree; keep their original installer path for pinned historical downloads.
 
 | Public path | Path under tagged base |
 |---|---|
-| `/notify-light/install.sh` | `scripts/install.sh` |
-| `/notify-light/schema/v1/config.json` | `schemas/v1/config.json` |
-| `/notify-light/schema/v1/fragment.json` | `schemas/v1/fragment.json` |
-| `/notify-light/schema/v1/{backends,layouts,presets,devices}.json` | `schemas/v1/{backends,layouts,presets,devices}.json` (matching filename) |
-
-These are path mappings, not a literal wildcard forwarding rule: the installer and schema directory names differ. Restrict redirects to the intended files, retain HTTP 302, and verify every mapping after promotion. Do not update the installer endpoint or schema aliases to an unpublished tag. See [v0.1.0 release readiness](releases/v0.1.0.md). The installer revision and selected application version are independent. Do not redirect to a moving branch or unpublished revision. A 302 allows the target to be changed without intentionally establishing a permanent redirect.
+| `/notify-light/install.sh` | `dist/install.sh` |
+| `/notify-light/schema/v1/config.json` | `dist/schema/v1/config.json` |
+| `/notify-light/schema/v1/fragment.json` | `dist/schema/v1/fragment.json` |
+| `/notify-light/schema/v1/{backends,layouts,presets,devices}.json` | `dist/schema/v1/{backends,layouts,presets,devices}.json` (matching filename) |
 
 ### Distribution release checklist
 
 - Publish only after maintainer review and signing/provenance checks.
 - Verify the signed release using the tagged installer before promoting an updated installer revision.
-- If the installer has changed, manually update the Cloudflare rule to the reviewed published tag. Keep the previous target for recovery. Do not grant CI DNS or Cloudflare credentials for this step.
-- Verify the HTTPS response and redirect target; download through both the official endpoint and the tagged GitHub URL and compare SHA-256 digests. Validate prerequisite checks and installation on a representative host.
+- After verifying all seven tagged files, manually update the Cloudflare rule to the reviewed published tag. Keep the previous target for recovery. Do not grant CI DNS or Cloudflare credentials for this step.
+- Verify the HTTPS response and redirect target; download all seven files through both the official endpoints and tagged GitHub URLs and compare SHA-256 digests. Confirm unknown paths do not expose unrelated source files. Validate prerequisite checks and installation on a representative host.
 - If the endpoint or new installer fails acceptance, restore the previously verified installer target where compatible with the release signing key and distribution contract. Redirect rollback does not roll back already installed binaries; use the local lifecycle commands. Never disable signature verification.
 
 ### Initial distribution acceptance

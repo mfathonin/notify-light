@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "notify-light v1 layouts",
+  "description": "Editor schema for TOML. Full semantic validation is performed by notify-light config validate.",
+  "type": "object",
+  "properties": {
+    "layouts": {
+      "type": "object",
+      "description": "Named layout definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "led_count": {
+            "type": "integer",
+            "description": "Reference ring LED count.",
+            "minimum": 15,
+            "maximum": 15,
+            "default": 15
+          },
+          "start_offset": {
+            "type": "integer",
+            "description": "First physical LED index.",
+            "minimum": 0,
+            "maximum": 14,
+            "default": 1
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "reverse"
+            ],
+            "default": "forward",
+            "description": "Order in which the progress ring fills."
+          }
+        },
+        "required": [
+          "led_count",
+          "start_offset",
+          "direction"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}
