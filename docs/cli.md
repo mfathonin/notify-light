@@ -114,6 +114,14 @@ use an explicit idle apply to clear it. SDK v3–5 submissions have no hardware
 acknowledgement. An error or hard kill may leave the last visible frame in place.
 Do not rescan, hotplug or run another writer during an active session.
 
+## Local agent runtime
+
+The foreground `agent` command consumes the small local event protocol described
+in [agent-runtime](agent-runtime.md). It is suitable for a shell pipeline or a
+future local event source; it does not open a network port or remain alive after
+EOF. Use `--apply` explicitly for hardware writes. A configured suspend policy
+keeps the same resume/write/restore/suspend lifecycle as the one-shot commands.
+
 ## Exit codes
 
 | Code | Meaning |

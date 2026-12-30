@@ -9,10 +9,12 @@ use crate::{
     output::hardware as output,
 };
 use notify_light_core::{
+    agent::Event,
     config::{Lifecycle, Rendering},
     ring::{Direction, Progress, Rgb, RingState, RingStyle, LED_COUNT},
 };
 use std::{
+    io::BufRead,
     io::{self, IsTerminal, Write},
     net::SocketAddr,
     process::ExitCode,
@@ -128,6 +130,76 @@ pub(in crate::cli) fn complete(target: Target, render: Rendering, lifecycle: Lif
             Ok(())
         })
     }))
+}
+
+fn event_completion(session: &mut Session, render: Rendering) -> Result<()> {
+    let duration = Duration::from_millis(u64::from(render.completion.duration_ms()));
+    let interval = Duration::from_secs_f64(1.0 / f64::from(render.fps));
+    let started = Instant::now();
+    while !cancel::cancelled() {
+        let tick = Instant::now();
+        let elapsed = tick.duration_since(started);
+        if elapsed >= duration {
+            break;
+        }
+        session.write(&render.completion.frame(elapsed, render.style))?;
+        wait(interval.saturating_sub(tick.elapsed()).min(duration.saturating_sub(started.elapsed())));
+    }
+    Ok(())
+}
+
+fn agent_loop(mut session: Option<&mut Session>, render: Rendering) -> Result<()> {
+    println!("notify-light agent\nInput: idle | progress PERCENT | complete | quit");
+    for line in io::stdin().lock().lines() {
+        if cancel::cancelled() {
+            break;
+        }
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let event = match Event::parse(&line) {
+            Ok(event) => event,
+            Err(error) => {
+                eprintln!("error: {error}");
+                continue;
+            }
+        };
+        match event {
+            Event::Idle => {
+                if let Some(session) = session.as_deref_mut() {
+                    session.write(&RingState::Idle.render(render.style))?;
+                }
+                println!("Agent · idle");
+            }
+            Event::Progress(progress) => {
+                let state = RingState::Progress(progress, render.direction);
+                if let Some(session) = session.as_deref_mut() {
+                    session.write(&state.render(render.style))?;
+                }
+                println!("Agent · progress {:.2}%", progress.percent());
+            }
+            Event::Complete => {
+                if let Some(session) = session.as_deref_mut() {
+                    event_completion(session, render)?;
+                }
+                println!("Agent · complete");
+            }
+            Event::Quit => break,
+        }
+    }
+    Ok(())
+}
+
+/// Consume local lifecycle events from stdin. Hardware writes are opt-in via --apply.
+pub(in crate::cli) fn agent(target: Option<Target>, render: Rendering, lifecycle: Lifecycle) -> ExitCode {
+    let result = match target {
+        Some(target) => with_lifecycle(target.endpoint, lifecycle, || {
+            with_session(&target, render.style, |session| agent_loop(Some(session), render))
+        }),
+        None => agent_loop(None, render),
+    };
+    finish(result)
 }
 
 fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {

@@ -69,3 +69,12 @@ Public source repository. GitHub Actions cloud builds use a pinned Rust toolchai
 
 The public project distribution namespace is `https://projects.nararya.id/notify-light/`; the domain and installer endpoint are deployed separately. See [builds, previews and releases](delivery.md).
 
+## Local foreground runtime
+
+The v0.1 local runtime is an on-demand stdin event loop. It accepts progress,
+completion, idle and quit events, keeps rendering in core, and optionally owns
+one backend session for the duration of the input stream. It has no network
+listener, service unit, persistent queue or background polling. This provides a
+small event-to-render contract before the v0.2 server adds ingress, routing and
+durable event state. See [local agent runtime](agent-runtime.md).
+

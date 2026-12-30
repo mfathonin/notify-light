@@ -151,6 +151,16 @@ impl HardwareArgs {
                     return Err("frames must be 2–600 and fps must be 1–30");
                 }
             }
+            Agent => {
+                if self.test_flags() || self.benchmark_flags() {
+                    return Err("agent does not accept test or benchmark options");
+                }
+                if !self.apply
+                    && (self.endpoint.is_some() || self.device.is_some() || self.zone.is_some())
+                {
+                    return Err("physical hardware overrides require --apply");
+                }
+            }
             _ => {
                 if self.used() {
                     return Err("hardware options require a hardware command");

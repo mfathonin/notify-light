@@ -14,6 +14,7 @@ pub enum Command {
     Devices,
     Test,
     Benchmark,
+    Agent,
     Init,
     Config,
     Backend,
@@ -28,6 +29,7 @@ impl Command {
             Self::Devices => "devices",
             Self::Test => "test",
             Self::Benchmark => "benchmark",
+            Self::Agent => "agent",
             Self::Init => "init",
             Self::Config => "config validate",
             Self::Backend => "backend",
@@ -42,6 +44,7 @@ impl Command {
             "devices" => Some(Self::Devices),
             "test" => Some(Self::Test),
             "benchmark" => Some(Self::Benchmark),
+            "agent" => Some(Self::Agent),
             "init" => Some(Self::Init),
             "config" => Some(Self::Config),
             "backend" => Some(Self::Backend),
@@ -217,7 +220,7 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     );
     let hardware_command = matches!(
         command,
-        Some(Command::Preview | Command::Devices | Command::Test | Command::Benchmark)
+        Some(Command::Preview | Command::Devices | Command::Test | Command::Benchmark | Command::Agent)
     );
     if (!render_command && direction.is_some())
         || (command != Some(Command::Preview) && (progress.is_some() || idle || complete))
@@ -248,6 +251,9 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             return Err(
                 "preview requires exactly one of --idle, --progress PERCENT or --complete; direction applies only to progress",
             );
+        }
+        if command == Command::Agent && json {
+            return Err("agent does not accept --json; use one event per input line");
         }
         Action::Hardware {
             command,
