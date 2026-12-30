@@ -38,3 +38,12 @@ are needed. The server will later use SQLite as the durable source of truth,
 with deduplication, bounded input, authenticated identities, transactional
 revisions and expiry scheduling at that boundary. Defer the specific wire
 schema, retry and acknowledgment contract until those interfaces are built.
+
+## Verification
+
+The arbitration contract is an essential server boundary with no executable
+or hardware interface to exercise manually. Run its two focused tests in the
+existing PR build job, reusing the pinned MUSL target and build outputs. No
+additional runner, artifacts or local development toolchain are required for
+maintainer acceptance. This is a bounded contract check, not the comprehensive
+quality pipeline planned for v0.3. Physical LED acceptance remains separate.
