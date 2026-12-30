@@ -41,7 +41,7 @@ pub(super) fn completion(session: &mut Session, render: Rendering) -> Result<()>
 }
 
 fn event_line(input: &mut cancel::TerminalInput) -> Result<Option<String>> {
-    input.read_command()
+    input.read_event()
 }
 
 pub(super) fn run(mut session: Option<&mut Session>, render: Rendering) -> Result<()> {

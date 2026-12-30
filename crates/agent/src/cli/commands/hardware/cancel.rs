@@ -104,6 +104,15 @@ mod linux {
         /// Wait until a complete command, terminal EOF or cancellation.
         /// A partial canonical-mode read (Ctrl+D) is not a complete line.
         pub fn read_command(&mut self) -> Result<Option<String>, String> {
+            self.read_line(false)
+        }
+
+        /// Read an event line, preserving a final line that is not newline-terminated.
+        pub fn read_event(&mut self) -> Result<Option<String>, String> {
+            self.read_line(true)
+        }
+
+        fn read_line(&mut self, preserve_eof: bool) -> Result<Option<String>, String> {
             let wakeup = WAKEUP.get().ok_or("cancellation not installed")?;
             let mut line = Vec::new();
             loop {
@@ -143,7 +152,12 @@ mod linux {
                 // between poll readiness and the read itself.
                 let mut byte = [0u8; 1];
                 match self.file.read(&mut byte) {
-                    Ok(0) => return Ok(None),
+                    Ok(0) => {
+                        if preserve_eof && !line.is_empty() {
+                            return String::from_utf8(line).map(Some).map_err(|e| e.to_string());
+                        }
+                        return Ok(None);
+                    }
                     Ok(_) if byte[0] == b'\n' => {
                         return String::from_utf8(line).map(Some).map_err(|e| e.to_string());
                     }
@@ -228,5 +242,9 @@ impl TerminalInput {
 
     pub fn read_command(&mut self) -> Result<Option<String>, String> {
         Err("interactive test currently requires Linux".into())
+    }
+
+    pub fn read_event(&mut self) -> Result<Option<String>, String> {
+        Err("agent runtime currently requires Linux".into())
     }
 }
