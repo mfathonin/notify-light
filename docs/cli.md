@@ -26,6 +26,7 @@ The agent entry point delegates to `cli/mod.rs`. Argument parsing and command de
 | `notify-light preview --progress PERCENT --apply --device INDEX --zone INDEX` | Explicitly submit one reference frame. |
 | `notify-light test --device INDEX --zone INDEX` | Interactive physical LED index and brightness tester. |
 | `notify-light benchmark --device INDEX --zone INDEX` | Bounded foreground SDK frame submission benchmark. |
+| `notify-light agent` | Consume local foreground lifecycle events from stdin; hardware writes require `--apply`. |
 | `notify-light help status`, `notify-light status -h` | Show command-specific help. |
 
 ## Options
@@ -38,7 +39,7 @@ Inspection options work before or after the command.
 | `--json` | Write a single JSON report to stdout, including on inspection failures. Errors go to stderr. |
 | `--no-color` | Disable color; output also respects NO_COLOR, non-TTY stdout and TERM=dumb. |
 
-Enrollment, agent daemon, automated OpenRGB lifecycle and central server are not implemented yet. Configuration inspection validates readable TOML without displaying its contents. See [configuration](configuration.md). Use `doctor --hardware` for an explicit read-only SDK check, including configured target suitability. The OpenRGB check is passive and does not execute the program. OpenRGB is optional at this stage. Linux x86_64 is the first release target.
+Enrollment, an agent daemon, automated OpenRGB lifecycle and the central server are not implemented yet. The local foreground agent is available through `agent`; it reads stdin until EOF or `quit` and does not open a network listener. Configuration inspection validates readable TOML without displaying its contents. See [configuration](configuration.md). Use `doctor --hardware` for an explicit read-only SDK check, including configured target suitability. The OpenRGB check is passive and does not execute the program. OpenRGB is optional at this stage. Linux x86_64 is the first release target.
 
 ## Reference ring preview
 
