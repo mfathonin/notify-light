@@ -104,6 +104,15 @@ mod linux {
         /// Wait until a complete command, terminal EOF or cancellation.
         /// A partial canonical-mode read (Ctrl+D) is not a complete line.
         pub fn read_command(&mut self) -> Result<Option<String>, String> {
+            self.read_line(false)
+        }
+
+        /// Read an event line, preserving a final line that is not newline-terminated.
+        pub fn read_event(&mut self) -> Result<Option<String>, String> {
+            self.read_line(true)
+        }
+
+        fn read_line(&mut self, preserve_eof: bool) -> Result<Option<String>, String> {
             let wakeup = WAKEUP.get().ok_or("cancellation not installed")?;
             let mut line = Vec::new();
             loop {
@@ -143,12 +152,57 @@ mod linux {
                 // between poll readiness and the read itself.
                 let mut byte = [0u8; 1];
                 match self.file.read(&mut byte) {
-                    Ok(0) => return Ok(None),
+                    Ok(0) => {
+                        if preserve_eof && !line.is_empty() {
+                            return String::from_utf8(line).map(Some).map_err(|e| e.to_string());
+                        }
+                        return Ok(None);
+                    }
                     Ok(_) if byte[0] == b'\n' => {
                         return String::from_utf8(line).map(Some).map_err(|e| e.to_string());
                     }
                     Ok(_) => {
                         if line.len() == MAX_COMMAND_BYTES {
+                            // Drain the rest of this malformed line so the
+                            // next read starts at the following event.
+                            loop {
+                                if super::cancelled() {
+                                    return Ok(None);
+                                }
+                                match self.file.read(&mut byte) {
+                                    Ok(0) => break,
+                                    Ok(_) if byte[0] == b'\n' => break,
+                                    Ok(_) => continue,
+                                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                                        let mut fds = [
+                                            PollFd {
+                                                fd: self.file.as_raw_fd(),
+                                                events: POLLIN,
+                                                revents: 0,
+                                            },
+                                            PollFd {
+                                                fd: wakeup.reader.as_raw_fd(),
+                                                events: POLLIN,
+                                                revents: 0,
+                                            },
+                                        ];
+                                        // SAFETY: both descriptors are live and the array is valid.
+                                        let result = unsafe { poll(fds.as_mut_ptr(), fds.len(), -1) };
+                                        if super::cancelled() || fds[1].revents != 0 {
+                                            return Ok(None);
+                                        }
+                                        if result < 0 {
+                                            let error = io::Error::last_os_error();
+                                            if error.kind() == io::ErrorKind::Interrupted {
+                                                continue;
+                                            }
+                                            return Err(error.to_string());
+                                        }
+                                    }
+                                    Err(e) => return Err(e.to_string()),
+                                }
+                            }
                             return Err("terminal command exceeds 256 bytes".into());
                         }
                         line.push(byte[0]);
@@ -191,5 +245,9 @@ impl TerminalInput {
 
     pub fn read_command(&mut self) -> Result<Option<String>, String> {
         Err("interactive test currently requires Linux".into())
+    }
+
+    pub fn read_event(&mut self) -> Result<Option<String>, String> {
+        Err("agent runtime currently requires Linux".into())
     }
 }

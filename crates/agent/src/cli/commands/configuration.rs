@@ -67,6 +67,7 @@ pub(in crate::cli) fn run(
         Command::Benchmark => {
             commands::benchmark(hardware.benchmark(target.expect("prepared target"), render), lifecycle)
         }
+        Command::Agent => commands::agent(target, render, lifecycle),
         _ => unreachable!("not a hardware command"),
     }
 }

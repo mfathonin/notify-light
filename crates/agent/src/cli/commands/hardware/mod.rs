@@ -1,4 +1,5 @@
 mod cancel;
+mod agent;
 
 use crate::{
     backend::{
@@ -108,26 +109,26 @@ pub(in crate::cli) fn complete(target: Target, render: Rendering, lifecycle: Lif
     finish(with_lifecycle(target.endpoint, lifecycle, || {
         with_session(&target, render.style, |session| {
             let duration = Duration::from_millis(u64::from(render.completion.duration_ms()));
-            let interval = Duration::from_secs_f64(1.0 / f64::from(render.fps));
             println!(
                 "Completion · {} breaths · {:.2} s · {} FPS",
                 render.completion.repetitions(), duration.as_secs_f64(), render.fps
             );
-            let started = Instant::now();
-            while !cancel::cancelled() {
-                let tick = Instant::now();
-                let elapsed = tick.duration_since(started);
-                if elapsed >= duration {
-                    break;
-                }
-                session.write(&render.completion.frame(elapsed, render.style))?;
-                wait(interval.saturating_sub(tick.elapsed())
-                    .min(duration.saturating_sub(started.elapsed())));
-            }
+            agent::completion(session, render)?;
             // with_session submits the exact final idle frame, including on cancellation.
             Ok(())
         })
     }))
+}
+
+/// Consume local lifecycle events from stdin. Hardware writes are opt-in via --apply.
+pub(in crate::cli) fn agent(target: Option<Target>, render: Rendering, lifecycle: Lifecycle) -> ExitCode {
+    let result = match target {
+        Some(target) => with_lifecycle(target.endpoint, lifecycle, || {
+            with_session(&target, render.style, |session| agent::run(Some(session), render))
+        }),
+        None => cancel::install().and_then(|_| agent::run(None, render)),
+    };
+    finish(result)
 }
 
 fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {

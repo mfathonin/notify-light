@@ -33,6 +33,10 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
             println!("Measure bounded SDK frame submission; restores idle when done.\n\nUsage: {invocation} benchmark [OPTIONS]\n\nOptions:\n  --frames COUNT       2–600 frames [default 100]\n  --fps FPS            1–30 FPS [default 20]\n  --direction VALUE    forward or reverse\n  --endpoint IP:PORT   Loopback SDK endpoint [127.0.0.1:6742]\n  --target ID          Select configured logical device\n  --device INDEX       Override controller index\n  --zone INDEX         Override zone index\n  -c, --config PATH    Alternate configuration\n  -h, --help           Print help");
             return;
         }
+        Some(Command::Agent) => {
+            println!("Run the local foreground event agent. Hardware writes require explicit --apply.\n\nUsage: {invocation} agent [OPTIONS]\n\nInput lines:\n  progress PERCENT   Render determinate progress\n  complete           Run the configured completion effect\n  idle               Restore the configured idle frame\n  quit               End the foreground agent\n\nOptions:\n  --apply                Submit event frames to OpenRGB\n  --device INDEX         Explicit controller index\n  --zone INDEX           Explicit linear 15-LED zone\n  --endpoint IP:PORT     Loopback SDK endpoint [127.0.0.1:6742]\n  --target ID            Select configured logical device\n  -c, --config PATH      Alternate configuration\n  -h, --help             Print help");
+            return;
+        }
         Some(Command::Status) => println!(
             "Inspect local configuration availability and agent foundation status.\n\nUsage: {invocation} status [OPTIONS]\n\nOptions:"
         ),
@@ -40,7 +44,7 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
             "Check host and configuration; hardware probing is opt-in.\n\nUsage: {invocation} doctor [OPTIONS]\n\nOptions:\n  --hardware           Read-only SDK discovery and target validation\n  --target ID          Select target with --hardware\n  --endpoint IP:PORT   Override SDK endpoint with --hardware"
         ),
         None => println!(
-            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config   Validate configuration or export editor schema\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  backend  Inspect or control configured backends\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  help     Show command help\n\nOptions:",
+            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config   Validate configuration or export editor schema\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  backend  Inspect or control configured backends\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  agent    Run the local foreground event agent\n  help     Show command help\n\nOptions:",
             crate::build_info::version()
         ),
     }

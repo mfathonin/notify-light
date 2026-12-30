@@ -2,5 +2,7 @@
 
 pub mod config;
 pub mod diagnostics;
+pub mod agent;
 
 pub mod ring;
+
