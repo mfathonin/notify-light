@@ -33,7 +33,15 @@ Equal priorities are resolved by a server-assigned revision, not client
 timestamps. The progress value is shared with the existing renderer without
 linking the installed agent to the server. See
 [ADR 0006](adr/0006-server-event-arbitration.md). This initial domain module
-does not yet serve HTTP, persist events, enroll agents or deliver state.
+does not yet serve HTTP, enroll agents or deliver state.
+
+The SQLite storage contract uses an append-only accepted-event ledger and a
+transactionally maintained active projection. A routed update has a
+source/target/request identity for idempotency and a database-assigned revision.
+Current snapshots exclude expired latest records and feed the existing
+arbitration selector. See [ADR 0007](adr/0007-sqlite-event-storage.md).
+The canonical SQL and storage smoke checks precede the Rust connection
+adapter; no running server or agent persistence is introduced by the schema.
 
 ## OpenRGB SDK prototype
 

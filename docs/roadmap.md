@@ -24,6 +24,8 @@ development steps, not separate published releases.
 1. Event domain and deterministic per-target priority arbitration
    ([ADR 0006](adr/0006-server-event-arbitration.md)).
 2. SQLite-backed event lifecycle, revision assignment, deduplication and expiry.
+   First define and verify the [storage contract](adr/0007-sqlite-event-storage.md),
+   then connect the Rust storage adapter.
 3. Server configuration, HTTP service, health endpoint and authenticated
    native event ingress.
 4. Routing configuration and Gotify-compatible message submission.
