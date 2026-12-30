@@ -1,3 +1,4 @@
+pub(super) mod backend;
 pub(super) mod configuration;
 pub(super) mod doctor;
 pub mod hardware;

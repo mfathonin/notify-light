@@ -13,8 +13,10 @@ compatibility guarantee. Only explicitly selected zones are written.
 - Record the original color and mode before testing. The tester and benchmark
   restore the prototype idle color, not the previously configured profile.
 
-Notify-light does not start, suspend, resume, resize, or change the mode of
-OpenRGB in this increment. Do not expose the SDK port to the network.
+Notify-light never starts OpenRGB, resizes zones or changes device mode.
+Process suspend/resume is opt-in; leave lifecycle unmanaged for this baseline
+check or follow [backend lifecycle acceptance](backend-lifecycle.md). Do not
+expose the SDK port to the network.
 
 ## Verification
 
@@ -63,3 +65,4 @@ OpenRGB in this increment. Do not expose the SDK port to the network.
 When possible, record CLI version, SDK protocol, controller/zone indices, LED
 count, benchmark output, observed animation and idle residency. Redact serial
 numbers, private hostnames and addresses before posting public results.
+

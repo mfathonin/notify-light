@@ -46,7 +46,53 @@ impl Defaults {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Backend {
+    #[serde(default, rename = "type", skip_serializing_if = "BackendKind::is_default")]
+    pub kind: BackendKind,
     pub endpoint: SocketAddr,
+    #[serde(default, skip_serializing_if = "Lifecycle::is_default")]
+    pub lifecycle: Lifecycle,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackendKind {
+    #[default]
+    Openrgb,
+}
+
+impl BackendKind {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Management {
+    #[default]
+    Unmanaged,
+    External,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IdlePolicy {
+    #[default]
+    Retain,
+    Suspend,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Lifecycle {
+    pub management: Management,
+    pub idle_policy: IdlePolicy,
+}
+
+impl Lifecycle {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -133,7 +179,9 @@ impl Config {
             backends: BTreeMap::from([(
                 DEFAULT_BACKEND_ID.into(),
                 Backend {
+                    kind: BackendKind::default(),
                     endpoint: DEFAULT_ENDPOINT.parse().unwrap(),
+                    lifecycle: Lifecycle::default(),
                 },
             )]),
             layouts: BTreeMap::from([(
@@ -165,6 +213,25 @@ impl Config {
         for backend in self.backends.values() {
             if !backend.endpoint.ip().is_loopback() || backend.endpoint.port() == 0 {
                 return Err("backend endpoint must be a loopback IP with nonzero port".into());
+            }
+        }
+        for (id, backend) in &self.backends {
+            if backend.lifecycle.idle_policy == IdlePolicy::Suspend
+                && backend.lifecycle.management != Management::External
+            {
+                return Err("suspend policy requires explicit external management".into());
+            }
+            if backend.lifecycle.management == Management::External {
+                if !backend.endpoint.is_ipv4() {
+                    return Err("external process management currently requires IPv4 loopback".into());
+                }
+                if self
+                    .backends
+                    .iter()
+                    .any(|(other, b)| other != id && b.endpoint == backend.endpoint)
+                {
+                    return Err("managed backend endpoint must be unique".into());
+                }
             }
         }
         for layout in self.layouts.values() {
@@ -237,15 +304,18 @@ impl Config {
         Ok(render)
     }
 
-    pub fn endpoint(&self, device: Option<&Device>) -> SocketAddr {
-        let backend = match device {
+    fn backend(&self, device: Option<&Device>) -> Option<&Backend> {
+        match device {
             Some(dev) => self.backends.get(&dev.backend),
             None => self
                 .backends
                 .get(DEFAULT_BACKEND_ID)
                 .or_else(|| self.backends.get(LEGACY_DEFAULT_ID)),
-        };
-        backend
+        }
+    }
+
+    pub fn endpoint(&self, device: Option<&Device>) -> SocketAddr {
+        self.backend(device)
             .map(|b| b.endpoint)
             .unwrap_or_else(|| DEFAULT_ENDPOINT.parse().unwrap())
     }

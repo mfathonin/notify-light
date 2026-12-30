@@ -1,5 +1,7 @@
 //! Explicit, short-lived SDK sessions; no process or hardware discovery via CLI.
 mod discovery;
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+pub mod lifecycle;
 mod protocol;
 
 pub use discovery::Device;

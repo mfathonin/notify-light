@@ -3,6 +3,10 @@ use notify_light_core::config::DEFAULT_CONFIG_PATH;
 
 pub fn print_help(invocation: &str, command: Option<Command>) {
     match command {
+        Some(Command::Backend) => {
+            println!("Inspect or explicitly control a configured backend.\n\nUsage: {invocation} backend <list|status|suspend|resume> [ID] [OPTIONS]\n\nCommands:\n  list       List configured backends\n  status     Inspect process and session state without connecting to SDK\n  suspend    Suspend an opted-in external process when idle\n  resume     Resume an opted-in external process\n\nOptions:\n  -c, --config PATH  Configuration file\n  --json             Output list/status report as JSON\n  -h, --help         Print help");
+            return;
+        }
         Some(Command::Init) => {
             println!("Initialize local agent configuration without changing LEDs.\n\nBy default, discover hardware interactively and select a target.\n\nUsage: {invocation} init [OPTIONS]\n\nOptions:\n  --offline          Skip discovery and prompts; generate an unbound configuration\n  --dry-run          Show configuration without writing\n  -c, --config PATH  Configuration destination [default: {DEFAULT_CONFIG_PATH}]\n  -h, --help         Print help\n\nExamples:\n  {invocation} init\n  {invocation} init --offline\n  {invocation} init --offline --dry-run");
             return;
@@ -36,7 +40,7 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
             "Check host and configuration; hardware probing is opt-in.\n\nUsage: {invocation} doctor [OPTIONS]\n\nOptions:\n  --hardware           Read-only SDK discovery and target validation\n  --target ID          Select target with --hardware\n  --endpoint IP:PORT   Override SDK endpoint with --hardware"
         ),
         None => println!(
-            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config validate  Validate configuration offline\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  help     Show command help\n\nOptions:",
+            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config validate  Validate configuration offline\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  backend  Inspect or control configured backends\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  help     Show command help\n\nOptions:",
             crate::build_info::version()
         ),
     }

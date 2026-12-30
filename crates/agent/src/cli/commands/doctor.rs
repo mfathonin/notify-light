@@ -31,8 +31,10 @@ pub(in crate::cli) fn probe(
             let config = config.as_ref().unwrap_or(&fallback);
             let result = (|| {
                 let device = config.device(hardware.target_id.as_deref())?;
-                let client =
-                    crate::backend::openrgb::Client::connect(hardware.endpoint(config, device))?;
+                let endpoint = hardware.endpoint(config, device);
+                let lifecycle = crate::backend::lifecycle::policy(config, endpoint);
+                let _lease = crate::backend::lifecycle::SessionLease::acquire(endpoint, lifecycle, false)?;
+                let client = crate::backend::openrgb::Client::connect(endpoint)?;
                 if device.is_some() {
                     let target = hardware.target(config, device)?;
                     client.resolve(&target)?;

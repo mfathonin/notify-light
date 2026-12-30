@@ -18,6 +18,9 @@ The agent entry point delegates to `cli/mod.rs`. Argument parsing and command de
 | `notify-light doctor` | Inspect the host OS/architecture, configuration availability and whether an OpenRGB executable is discoverable on PATH. |
 | `notify-light preview --idle` | Render the normal reference-ring frame without hardware access. |
 | `notify-light preview --progress PERCENT` | Render a determinate reference-ring frame; see below. |
+| `notify-light backend list` | List configured backend endpoints and policies. |
+| `notify-light backend status [ID]` | Passive process inspection; also supports `--json`. |
+| `notify-light backend suspend/resume [ID]` | Explicit process control; requires external management opt-in. |
 | `notify-light devices` | Read-only discovery over a running local OpenRGB SDK server. |
 | `notify-light preview --progress PERCENT --apply --device INDEX --zone INDEX` | Explicitly submit one reference frame. |
 | `notify-light test --device INDEX --zone INDEX` | Interactive physical LED index and brightness tester. |
@@ -60,7 +63,9 @@ the numeric loopback address and port with `--endpoint IP:PORT`. Discovery
 supports `--json`; write commands currently use human-readable output.
 All writes require a uniquely matched configured device/zone or explicit indices, an already configured
 linear 15-LED zone and active Direct mode. No profile is saved and no sizing,
-mode switching, process control or service installation is implicit.
+mode switching or service installation is implicit. Process control is opt-in
+via the configured lifecycle policy. Read-only discovery never resumes a
+suspended process. See [backend lifecycle](backend-lifecycle.md).
 
 ```sh
 nlight devices

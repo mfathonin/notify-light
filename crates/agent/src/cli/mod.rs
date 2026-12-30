@@ -37,6 +37,7 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
         }
         Action::Status => commands::status::run(config, json, no_color),
         Action::Doctor => commands::doctor::run(config, json, no_color),
+        Action::Backend { operation, id } => commands::backend::run(config, operation, id, json),
         Action::Validate => commands::validate(config, json, no_color),
         Action::Init { offline, dry_run } => commands::init::run(config, offline, dry_run),
         Action::Hardware {
