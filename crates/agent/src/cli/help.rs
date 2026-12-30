@@ -4,7 +4,7 @@ use notify_light_core::config::DEFAULT_CONFIG_PATH;
 pub fn print_help(invocation: &str, command: Option<Command>) {
     match command {
         Some(Command::Init) => {
-            println!("Create configuration without changing LEDs.\n\nUsage: {invocation} init [--defaults] [--dry-run] [-c PATH]\n\nOptions:\n  --defaults  Generate offline template without selecting hardware\n  --dry-run   Show configuration without writing\n  -c, --config PATH  Configuration destination");
+            println!("Initialize local agent configuration without changing LEDs.\n\nBy default, discover hardware interactively and select a target.\n\nUsage: {invocation} init [OPTIONS]\n\nOptions:\n  --offline          Skip discovery and prompts; generate an unbound configuration\n  --dry-run          Show configuration without writing\n  -c, --config PATH  Configuration destination [default: {DEFAULT_CONFIG_PATH}]\n  -h, --help         Print help\n\nExamples:\n  {invocation} init\n  {invocation} init --offline\n  {invocation} init --offline --dry-run");
             return;
         }
         Some(Command::Config) => {

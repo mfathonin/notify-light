@@ -22,13 +22,15 @@ nlight benchmark
 
 The wizard prompts for the endpoint, zone and confirmation. It records the
 controller name, serial when available, and zone name; it refuses ambiguous
-identities. Set Direct mode separately before writes. Run `nlight init --defaults`
-for an offline template with no physical target selected; edit the configuration
-to bind hardware before applying, or use explicit indices. Existing files are
-never overwritten. Initialization writes one file, beginning with
-`schema_version`. Use `--dry-run` to inspect the proposed configuration; combine with
-`--defaults` for an entirely offline dry run. Without `--defaults` a terminal
-is required. New files use owner-only permissions on Unix.
+identities. Set Direct mode separately before writes. Run `nlight init --offline`
+to generate an unbound configuration without connecting to OpenRGB or prompting.
+It uses the same layout and preset defaults as interactive initialization. Edit
+the configuration to bind hardware before applying, or use explicit device and
+zone indices. Offline initialization does not enable offline hardware control.
+Existing files are never overwritten. Initialization writes one file, beginning
+with `schema_version`. Use `--dry-run` to inspect the proposed configuration;
+combine with `--offline` for an entirely offline dry run. Without `--offline`
+a terminal is required. New files use owner-only permissions on Unix.
 
 ## Example
 

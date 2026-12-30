@@ -30,7 +30,7 @@ fn prompt(message: &str) -> Result<String> {
 fn choose(config: &mut Config) -> Result<()> {
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
         return Err(
-            "interactive init requires a terminal; use --defaults for unattended setup".into(),
+            "interactive init requires a terminal; use --offline for unattended setup".into(),
         );
     }
     let endpoint = config.endpoint(None);
@@ -146,17 +146,17 @@ fn write_new(path: &Path, content: &str, dry_run: bool) -> Result<()> {
     Ok(())
 }
 
-pub(in crate::cli) fn run(path: Option<PathBuf>, defaults: bool, dry_run: bool) -> ExitCode {
+pub(in crate::cli) fn run(path: Option<PathBuf>, offline: bool, dry_run: bool) -> ExitCode {
     let result = (|| {
         let location = ConfigLocation::resolve(path);
         let mut config = Config::template();
-        if !defaults {
+        if !offline {
             choose(&mut config)?;
         }
         config.validate()?;
         // Serialize the typed root in declaration order, with schema_version first.
         let content = toml::to_string_pretty(&config).map_err(|e| e.to_string())?;
-        if !defaults
+        if !offline
             && !dry_run
             && !prompt(&format!(
                 "Write configuration to {:?}? [y/N]: ",
@@ -169,8 +169,11 @@ pub(in crate::cli) fn run(path: Option<PathBuf>, defaults: bool, dry_run: bool) 
         write_new(&location.path, &content, dry_run)?;
         if !dry_run {
             println!("Configuration created · {:?}", location.path);
-            if defaults {
-                println!("No hardware target selected. Add devices/defaults tables before applying a frame.");
+            if offline {
+                println!(
+                    "Note: no hardware target selected.\n\
+                     Use --device INDEX and --zone INDEX for hardware commands, or configure a default target."
+                );
             }
             println!("Next: nlight config validate -c {:?}", location.path);
         }

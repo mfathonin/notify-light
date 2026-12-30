@@ -54,7 +54,7 @@ nlight -v
 nlight doctor
 ```
 
-The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service. On development builds, use `nlight init` to select a reference ring, or `nlight init --defaults` for an offline template. See [configuration](docs/configuration.md).
+The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service. On development builds, use `nlight init` to select a reference ring, or `nlight init --offline` for an offline template. See [configuration](docs/configuration.md).
 
 For opt-in development builds from an open pull request, see [PR preview installation](docs/installation.md#opt-in-pr-previews). These builds require GitHub authentication and compatible unzip, but no Python, jq or companion script. They are not signed releases.
 

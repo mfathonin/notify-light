@@ -113,7 +113,7 @@ pub fn print_report(
         println!("Read-only SDK inspection; no LED updates sent.");
     }
     if state == ConfigState::Missing {
-        println!("Next: nlight init (or nlight init --defaults)");
+        println!("Next: nlight init (or nlight init --offline)");
     }
 }
 
