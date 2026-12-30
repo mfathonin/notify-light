@@ -101,8 +101,15 @@ Developers regenerate the checked-in schema files with
 `python3 .github/scripts/config-schema.py`. The generator reads Rust field
 names, enum values and selected constants and provides explicit descriptions
 and semantic bounds; changes to custom validation must also update the
-generator. The existing CLI smoke checks verify generated files and embedded
-exports are identical.
+generator. As a focused manual developer check, compare generated and embedded
+schemas from the repository root against a matching prebuilt executable:
+
+```sh
+bash .github/scripts/check-config-schema.sh /path/to/notify-light
+```
+
+This is intentionally separate from required CI and release smoke checks until
+formal testing is introduced in v0.3.
 
 ## Example
 

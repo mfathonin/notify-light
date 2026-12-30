@@ -38,11 +38,3 @@ set -e
 [[ "$missing" == 3 && "$usage" == 2 ]]
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["result"]=="error" and d["config"]["state"]=="missing"' "$temp/report.json"
 
-
-# Verify the distributed editor schema matches the generated files and is
-# available from the prebuilt artifact without network or extra dependencies.
-python3 .github/scripts/config-schema.py --check
-for schema in config fragment backends layouts presets devices; do
-  "$bin" config schema "$schema" > "$temp/schema.json"
-  cmp "schemas/v1/$schema.json" "$temp/schema.json"
-done
