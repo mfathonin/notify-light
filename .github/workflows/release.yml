@@ -36,6 +36,10 @@ jobs:
           persist-credentials: false
       - name: Verify standalone installer
         run: sh scripts/build-installer.sh --check
+      - name: Verify public distribution
+        run: |
+          python3 .github/scripts/config-schema.py --check
+          python3 scripts/build-dist.py --check
       - name: Validate version and source
         id: version
         env:
@@ -56,14 +60,14 @@ jobs:
       - name: Package release
         env:
           NAME: ${{ steps.version.outputs.name }}
-        run: bash .github/scripts/package-agent.sh target/x86_64-unknown-linux-musl/release/notify-light release "$NAME" dist
+        run: bash .github/scripts/package-agent.sh target/x86_64-unknown-linux-musl/release/notify-light release "$NAME" target/delivery
       - name: Attest release archive and checksums
         if: inputs.create_draft
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/*.tar.gz
-            dist/SHA256SUMS
+            target/delivery/*.tar.gz
+            target/delivery/SHA256SUMS
       - name: Verify attested assets
         if: inputs.create_draft
         env:
@@ -72,14 +76,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for asset in "dist/$NAME.tar.gz" dist/SHA256SUMS; do
+          for asset in "target/delivery/$NAME.tar.gz" target/delivery/SHA256SUMS; do
             gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
           done
       - name: Sign release checksums
         if: inputs.create_draft
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
-        run: bash .github/scripts/sign-release.sh dist/SHA256SUMS
+        run: bash .github/scripts/sign-release.sh target/delivery/SHA256SUMS
       - name: Create draft release
         if: inputs.create_draft
         env:
@@ -89,7 +93,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "$TAG" "dist/$NAME.tar.gz" dist/SHA256SUMS dist/SHA256SUMS.sig \
+          gh release create "$TAG" "target/delivery/$NAME.tar.gz" target/delivery/SHA256SUMS target/delivery/SHA256SUMS.sig \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "$TAG" --draft --generate-notes \
             --notes "Development release. Review verification results and installation readiness before publishing."
@@ -99,4 +103,4 @@ jobs:
           NAME: ${{ steps.version.outputs.name }}
           CREATE_DRAFT: ${{ inputs.create_draft }}
         run: |
-          printf '### Release build %s\n\n- Source: `%s`\n- Archive: %s bytes\n- Create draft: %s\n' "$TAG" "$GITHUB_SHA" "$(stat -c%s "dist/$NAME.tar.gz")" "$CREATE_DRAFT" >> "$GITHUB_STEP_SUMMARY"
+          printf '### Release build %s\n\n- Source: `%s`\n- Archive: %s bytes\n- Create draft: %s\n' "$TAG" "$GITHUB_SHA" "$(stat -c%s "target/delivery/$NAME.tar.gz")" "$CREATE_DRAFT" >> "$GITHUB_STEP_SUMMARY"

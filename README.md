@@ -2,7 +2,7 @@
 
 A lightweight, power-aware, self-hosted visual notification platform for homelabs. Turn infrastructure events into customizable physical RGB notifications.
 
-**Status:** experimental Linux AMD64 agent. v0.1.0 introduces the foreground event runtime and reference-ring OpenRGB SDK control. See [releases](https://github.com/mfathonin/notify-light/releases) for published versions and [v0.1.0 release readiness](docs/releases/v0.1.0.md) for scope and verification. The earlier v0.0.1 foundation has no agent runtime or hardware control.
+**Status:** experimental Linux AMD64 agent. v0.1.0 introduces the foreground event runtime and reference-ring OpenRGB SDK control. See [releases](https://github.com/mfathonin/notify-light/releases) for published versions and [v0.1.0 release readiness](docs/releases/v0.1.0.md) for scope and verification. The v0.1.1 distribution hotfix unifies the installer and editor schema URLs without changing agent behavior. See [v0.1.1 release checklist](docs/releases/v0.1.1.md). The earlier v0.0.1 foundation has no agent runtime or hardware control.
 
 ## Why
 

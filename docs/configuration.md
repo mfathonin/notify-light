@@ -77,7 +77,7 @@ The public endpoints (once the project domain redirect is configured) are:
 - `https://projects.nararya.id/notify-light/schema/v1/fragment.json`
 - `https://projects.nararya.id/notify-light/schema/v1/{backends,layouts,presets,devices}.json`
 
-The self-contained Draft 7 files are also in [schemas/v1](../schemas/v1).
+The canonical self-contained Draft 7 files are in [schemas/v1](../schemas/v1). Starting with v0.1.1, the release tag also contains byte-identical public copies at `dist/schema/v1/`. After regenerating the canonical schemas, run `python3 scripts/build-dist.py` and commit the updated copies; CI rejects stale or unexpected distribution files.
 Use an immutable reviewed commit or release tag in GitHub raw URLs when
 pinning a specific revision. The schema is advisory, not an authorization or
 runtime input. Editors may fetch the URL and cache it; diagnostic timing and
