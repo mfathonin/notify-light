@@ -1,5 +1,10 @@
 //! Configuration location and read-only availability inspection.
-//! The configuration schema and parsing are introduced with the hardware agent.
+//! Schema, validated loading and configuration location.
+
+mod load;
+mod schema;
+pub use load::load;
+pub use schema::*;
 
 use std::{
     fs::{self, File},
@@ -50,7 +55,13 @@ impl ConfigLocation {
                 Err(error) if error.kind() == ErrorKind::NotFound => ConfigState::Missing,
                 Err(_) => ConfigState::Unreadable,
             },
-            Err(error) if error.kind() == ErrorKind::NotFound => ConfigState::Missing,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                if fs::symlink_metadata(&self.path).is_ok() {
+                    ConfigState::Unreadable
+                } else {
+                    ConfigState::Missing
+                }
+            }
             Err(_) => ConfigState::Unreadable,
         }
     }

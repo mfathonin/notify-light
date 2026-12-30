@@ -2,6 +2,7 @@ use super::protocol::{Cursor, Result};
 
 pub struct Device {
     pub name: String,
+    pub serial: String,
     pub modes: Vec<String>,
     pub active: Option<usize>,
     pub zones: Vec<Zone>,
@@ -10,7 +11,9 @@ pub struct Device {
 
 impl Device {
     pub fn active_mode(&self) -> Option<&str> {
-        self.active.and_then(|i| self.modes.get(i)).map(String::as_str)
+        self.active
+            .and_then(|i| self.modes.get(i))
+            .map(String::as_str)
     }
 }
 
@@ -38,10 +41,12 @@ pub fn parse(body: &[u8], version: u32) -> Result<Device> {
     }
     data.u32()?; // Device type.
     let name = data.string()?;
-    // Vendor, description, firmware version, serial and location are not needed.
-    for _ in 0..5 {
+    // Vendor, description and firmware version are not needed.
+    for _ in 0..3 {
         data.string()?;
     }
+    let serial = data.string()?;
+    data.string()?; // Location.
     let mode_count = data.u16()?;
     let active = data.u32()? as usize;
     let mut modes = Vec::with_capacity(mode_count);
@@ -87,6 +92,7 @@ pub fn parse(body: &[u8], version: u32) -> Result<Device> {
     data.finish()?;
     Ok(Device {
         name,
+        serial,
         modes,
         active: (active < mode_count).then_some(active),
         zones,

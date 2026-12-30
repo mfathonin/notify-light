@@ -1,0 +1,143 @@
+# Local configuration
+
+Configuration is independent from installation, and is never created by the
+installer. The default file is `/etc/notify-light/config.toml`; use `-c PATH`
+to select another, including a user-owned file for non-root operation. No
+automatic privilege escalation, service startup, mode change or LED write occurs.
+
+## Initialize
+
+With OpenRGB running on loopback, select a discovered linear 15-LED zone:
+
+```sh
+nlight init
+nlight config validate
+nlight doctor
+nlight doctor --hardware
+nlight preview --progress 50
+nlight preview --progress 50 --apply
+nlight test
+nlight benchmark
+```
+
+The wizard prompts for the endpoint, zone and confirmation. It records the
+controller name, serial when available, and zone name; it refuses ambiguous
+identities. Set Direct mode separately before writes. Run `nlight init --offline`
+to generate an unbound configuration without connecting to OpenRGB or prompting.
+It uses the same layout and preset defaults as interactive initialization. Edit
+the configuration to bind hardware before applying, or use explicit device and
+zone indices. Offline initialization does not enable offline hardware control.
+Existing files are never overwritten. Initialization writes one file, beginning
+with `schema_version`. Use `--dry-run` to inspect the proposed configuration;
+combine with `--offline` for an entirely offline dry run. Without `--offline`
+a terminal is required. New files use owner-only permissions on Unix.
+
+## Example
+
+The following example uses fictional controller and zone names. Replace them
+with the exact names discovered by `nlight devices`. The serial field is optional.
+
+```toml
+schema_version = 1
+
+[defaults]
+target = "default"
+
+[backends.openrgb]
+endpoint = "127.0.0.1:6742"
+
+[layouts.ring]
+led_count = 15
+start_offset = 1
+direction = "forward"
+
+[presets.default]
+idle_color = "#B7972D"
+active_color = "#2563EB"
+base_brightness = 43
+boundary_opacity = 60
+fps = 20
+
+[devices.default]
+backend = "openrgb"
+layout = "ring"
+preset = "default"
+controller = "Example controller"
+zone = "Example zone"
+# serial = "optional exact serial"
+```
+
+All IDs within a section must be unique. Device references must resolve.
+The endpoint must be a numeric loopback socket address with nonzero port.
+The reference layout supports exactly 15 LEDs and offsets 0–14. Colors are
+raw RGB hex strings; brightness and boundary opacity are percentages 0–100.
+FPS is 1–30. Reverse direction mirrors the offset around LED 0. Generic
+layouts and color calibration remain later milestones.
+
+## Multiple files
+
+Start with a single file. When it grows, optionally move complete section
+entries into user-managed fragments and list their paths explicitly in the
+root. Initialization does not create empty fragments or directories.
+For example:
+
+```text
+config.toml
+conf.d/
+  devices.toml
+  layouts.toml
+  presets.toml
+```
+
+Keep the schema version on the first line of the root, followed by the
+explicit include list and any root tables:
+
+```toml
+schema_version = 1
+include = ["conf.d/devices.toml", "conf.d/layouts.toml", "conf.d/presets.toml"]
+
+[defaults]
+target = "default"
+
+[backends.openrgb]
+endpoint = "127.0.0.1:6742"
+```
+
+Fragments contain only the named section tables above. Files are relative to
+the root directory; no globbing, nested includes, parent traversal, outside
+symlinks or silent replacement. Limits: 16 fragments and 256 KiB per file.
+Duplicate entries are rejected, not merged field-by-field. Each fragment contains
+only complete entries (for example, `[devices.default]`), not a schema version
+or an include list. The root must not repeat entries moved to fragments.
+Run `nlight config validate` after reorganizing. Previously generated modular
+configurations remain readable.
+
+## Resolution
+
+1. Explicit CLI overrides (`--target`, `--endpoint`, `--device`, `--zone`,
+   `--direction`, `--fps` where applicable).
+2. Selected logical device's backend, layout and preset.
+3. If no device is selected, use the named `openrgb` backend, `ring` layout,
+   and `default` preset where present, then the built-in reference defaults.
+   Earlier preview templates using `reference` remain supported as a fallback.
+
+The default logical target can be changed in `[defaults]`. Numeric device/zone
+overrides apply to the chosen controller; named selectors resolve on each fresh
+SDK connection and fail closed when missing or ambiguous. An explicit controller
+index overrides its configured name and serial; the zone still defaults to the
+configured name unless overridden too. No implicit device-index-zero selection.
+
+A missing implicit default file permits the previous offline preview and
+explicit-index hardware workflows. Missing explicit config, malformed TOML,
+unknown fields, unsupported schema versions or invalid references fail before
+hardware access. Offline config validation is not a hardware guarantee.
+The opt-in hardware doctor checks discovery, target shape and Direct mode
+without submitting frames. No persistent runtime or automatic power management
+is introduced here.
+
+## Dependencies
+
+The core uses Serde and TOML to avoid a custom parser; versions and transitive
+dependencies are locked in Cargo.lock. These are compiled into the native
+executable, not installed on the host. The same Linux AMD64 MUSL release
+and installer remain in use. The [third-party license notices](../THIRD_PARTY_LICENSES.txt) are bundled in the existing archive LICENSE member; update notices when changing the lockfile.

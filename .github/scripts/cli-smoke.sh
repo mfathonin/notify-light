@@ -24,8 +24,8 @@ ln -s "$bin" "$temp/nlight"
 "$temp/nlight" -h | grep -F 'Usage: nlight'
 
 # Verify readable configuration and diagnostics.
-touch "$temp/config.toml"
-"$bin" status -c "$temp/config.toml" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["runtime"]=="not_implemented" and d["config"]["state"]=="readable" and not d["config"]["content_validated"]'
+printf "schema_version = 1\n" > "$temp/config.toml"
+"$bin" status -c "$temp/config.toml" --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["runtime"]=="not_implemented" and d["config"]["state"]=="readable" and d["config"]["content_validated"]'
 "$bin" doctor --no-color -c "$temp/config.toml"
 
 # Capture expected failure exit codes before restoring fail-fast mode.
@@ -37,3 +37,4 @@ usage=$?
 set -e
 [[ "$missing" == 3 && "$usage" == 2 ]]
 python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["result"]=="error" and d["config"]["state"]=="missing"' "$temp/report.json"
+

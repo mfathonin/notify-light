@@ -9,3 +9,5 @@ publish = false
 
 [dependencies]
 notify-light-core = { path = "../core" }
+
+toml.workspace = true

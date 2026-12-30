@@ -28,7 +28,7 @@ Per-device color calibration is a planned local rendering stage, independent of 
 
 The agent implements a small synchronous client for OpenRGB SDK protocol versions
 3–5 using the Rust standard library. It requests controller metadata, validates
-an explicit target, and sends zone-local RGB frames on a single TCP connection.
+a configured identity or explicit index target, and sends zone-local RGB frames on a single TCP connection.
 This avoids process startup and a new asynchronous dependency for every frame;
 the trade-off is maintaining a bounded wire parser against the
 [upstream SDK specification](https://github.com/CalcProgrammer1/OpenRGB/blob/master/Documentation/OpenRGBSDK.md).
@@ -37,8 +37,23 @@ The renderer in core does not know about the SDK. A newer SDK must negotiate
 backward-compatible indexed IDs. No automatic mode or zone-size changes occur.
 Stop on unsolicited SDK data or a socket error, rather than retrying stale
 indices. With indexed IDs, concurrent hotplug/rescan is unsupported and cannot
-be made race-free by checking the socket alone. Session writes are foreground
+be made race-free by checking the socket alone. Named targets are resolved against the current discovery snapshot, rejecting ambiguous controller or zone names (with optional serial disambiguation); explicit index overrides remain available. Session writes are foreground
 and bounded; no process is kept alive by notify-light.
+
+## Local configuration
+
+The agent reads a versioned TOML document from /etc/notify-light/config.toml
+(or an explicit path). Logical devices reference a backend endpoint, reference
+layout and preset independently. Names and optional controller serials resolve
+to current SDK indices only when connecting. Offline preview and validation
+do not touch hardware. Explicit relative fragments are optional; duplicate
+definitions are errors rather than order-dependent merges. See
+[configuration](configuration.md) for precedence, initialization and limitations.
+
+Serde and TOML are used for typed parsing rather than maintaining a custom TOML
+parser. No additional managed-host dependency, process or network service is
+required. Rendering uses the resolved parameters within a foreground session;
+test and benchmark restore the configured idle frame.
 
 ## Power aware hardware sessions
 
@@ -53,3 +68,4 @@ Cloud-built native Linux AMD64 executable first. For the independent installer, 
 Public source repository. GitHub Actions cloud builds use a pinned Rust toolchain and AMD64 MUSL target; PR preview artifacts expire after three days and are not release assets. Permanent agent releases use GitHub Releases, and server images use GHCR. Separate release and deployment. Never require a production hypervisor to act as an unrestricted CI runner. Secure versioned downloads and verify integrity/authenticity before installation. Keep private deployment configuration outside this project.
 
 The public project distribution namespace is `https://projects.nararya.id/notify-light/`; the domain and installer endpoint are deployed separately. See [builds, previews and releases](delivery.md).
+

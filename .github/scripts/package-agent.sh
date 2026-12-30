@@ -50,7 +50,7 @@ trap 'rm -rf "$stage"' EXIT
 install -m 0755 "$binary" "$stage/notify-light"
 strip --strip-unneeded "$stage/notify-light"
 [[ "$("$stage/notify-light" --version)" == "notify-light $expected_version" ]]
-cp LICENSE "$stage/LICENSE"
+cat LICENSE THIRD_PARTY_LICENSES.txt > "$stage/LICENSE"
 export BUILD_VERSION="$version" BUILD_CHANNEL="$channel"
 python3 - "$stage/BUILD.json" <<'PY'
 import json
@@ -77,3 +77,4 @@ PY
 # Create the archive and verify the generated checksum.
 tar -C "$stage" -czf "$dest/$name.tar.gz" notify-light LICENSE BUILD.json
 (cd "$dest" && sha256sum "$name.tar.gz" > SHA256SUMS && sha256sum -c SHA256SUMS)
+
