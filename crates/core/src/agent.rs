@@ -1,6 +1,6 @@
 //! Small local event/state contract used by the foreground agent.
 
-use crate::ring::Progress;
+use crate::progress::Progress;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Event {

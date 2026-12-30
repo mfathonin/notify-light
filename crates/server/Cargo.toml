@@ -1,0 +1,10 @@
+[package]
+name = "notify-light-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+notify-light-core = { path = "../core" }

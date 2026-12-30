@@ -24,6 +24,17 @@ Events distinguish determinate progress, unknown progress, persistent alerts, co
 
 Per-device color calibration is a planned local rendering stage, independent of logical presets, UI theme and layout geometry. Apply correction once before backend output; direct raw prototype colors are not corrected twice. Native effects follow backend capabilities; preserve a mode that needs no idle frame updates. See DESIGN.md for the planned interaction model.
 
+## Server event arbitration (v0.2 development)
+
+The server domain library selects the current notification independently for
+each logical target. A higher-priority alert preempts progress; when it
+expires or is removed, selection restores the most recent eligible state.
+Equal priorities are resolved by a server-assigned revision, not client
+timestamps. The progress value is shared with the existing renderer without
+linking the installed agent to the server. See
+[ADR 0006](adr/0006-server-event-arbitration.md). This initial domain module
+does not yet serve HTTP, persist events, enroll agents or deliver state.
+
 ## OpenRGB SDK prototype
 
 The agent implements a small synchronous client for OpenRGB SDK protocol versions

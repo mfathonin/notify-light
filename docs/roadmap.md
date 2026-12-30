@@ -16,6 +16,27 @@ Milestones describe development scope; consult release notes for shipped functio
 
 Initial versions are experimental; do not claim stable hardware behavior. Avoid nightly builds and broad build matrices at first. Release approvals and manual hardware testing remain separate. Include developer-readable design rules from day one.
 
+## v0.2 implementation sequence
+
+Deliver the server milestone through focused reviewable changes; these are
+development steps, not separate published releases.
+
+1. Event domain and deterministic per-target priority arbitration
+   ([ADR 0006](adr/0006-server-event-arbitration.md)).
+2. SQLite-backed event lifecycle, revision assignment, deduplication and expiry.
+3. Server configuration, HTTP service, health endpoint and authenticated
+   native event ingress.
+4. Routing configuration and Gotify-compatible message submission.
+5. Agent enrollment, authenticated state delivery and reconnect/recovery;
+   keep LED frame rendering and lifecycle control local.
+6. Docker image/Compose usage, persistent volumes, delivery and upgrade
+   documentation, end-to-end acceptance and release readiness review.
+
+Keep the signed agent installer and existing CLI functional through these
+changes. Do not enable network services implicitly on managed hosts.
+Exact PR boundaries may change with review; only claim functionality after
+implementation and verification.
+
 ## Maintainability checkpoints
 
 Review affected code on each PR and the relevant whole codebase before each milestone release, following [the maintainability guide](maintainability.md). Track and prioritize actionable findings; formal automated quality checks remain part of v0.3.
