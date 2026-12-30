@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "notify-light v1 devices",
+  "description": "Editor schema for TOML. Full semantic validation is performed by notify-light config validate.",
+  "type": "object",
+  "properties": {
+    "devices": {
+      "type": "object",
+      "description": "Named logical device definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "ID of a configured backend."
+          },
+          "layout": {
+            "type": "string",
+            "description": "ID of a configured layout."
+          },
+          "preset": {
+            "type": "string",
+            "description": "ID of a configured preset."
+          },
+          "controller": {
+            "type": "string",
+            "description": "Exact controller name from device discovery.",
+            "pattern": "\\S"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional exact nonempty controller serial.",
+            "pattern": "\\S"
+          },
+          "zone": {
+            "type": "string",
+            "description": "Exact zone name from device discovery.",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "backend",
+          "layout",
+          "preset",
+          "controller",
+          "zone"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

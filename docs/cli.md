@@ -14,6 +14,7 @@ The agent entry point delegates to `cli/mod.rs`. Argument parsing and command de
 | `notify-light -h`, `notify-light --help` | Show help; also the default when no command is supplied. |
 | `notify-light init` | Create a configuration interactively; use `--offline` for an offline template. |
 | `notify-light config validate` | Validate TOML, references and constraints offline. |
+| `notify-light config schema [root\|fragment\|backends\|layouts\|presets\|devices]` | Export the embedded JSON Schema for editor completion and offline validation. |
 | `notify-light status` | Inspect local configuration availability and report the foundation's runtime and hardware state. |
 | `notify-light doctor` | Inspect the host OS/architecture, configuration availability and whether an OpenRGB executable is discoverable on PATH. |
 | `notify-light preview --idle` | Render the normal reference-ring frame without hardware access. |

@@ -1,6 +1,7 @@
 pub(super) mod backend;
 pub(super) mod configuration;
 pub(super) mod doctor;
+pub(super) mod editor_schema;
 pub mod hardware;
 pub(super) mod init;
 pub(super) mod preview;

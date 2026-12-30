@@ -23,7 +23,7 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
         }
     };
 
-    if !json && !matches!(&action, Action::Version) {
+    if !json && !matches!(&action, Action::Version | Action::ConfigSchema(_)) {
         crate::build_info::warn_if_preview();
     }
     match action {
@@ -38,6 +38,7 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
         Action::Status => commands::status::run(config, json, no_color),
         Action::Doctor => commands::doctor::run(config, json, no_color),
         Action::Backend { operation, id } => commands::backend::run(config, operation, id, json),
+        Action::ConfigSchema(kind) => commands::editor_schema::run(kind),
         Action::Validate => commands::validate(config, json, no_color),
         Action::Init { offline, dry_run } => commands::init::run(config, offline, dry_run),
         Action::Hardware {
