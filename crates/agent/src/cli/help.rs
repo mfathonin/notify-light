@@ -12,7 +12,7 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
             return;
         }
         Some(Command::Config) => {
-            println!("Validate configuration and referenced fragments offline.\n\nUsage: {invocation} config validate [-c PATH] [--json] [--no-color]");
+            println!("Validate configuration offline or export an embedded editor schema.\n\nUsage:\n  {invocation} config validate [-c PATH] [--json] [--no-color]\n  {invocation} config schema [root|fragment|backends|layouts|presets|devices]\n\nSchema output is JSON, matching this executable, without network access.");
             return;
         }
         Some(Command::Preview) => {
@@ -40,7 +40,7 @@ pub fn print_help(invocation: &str, command: Option<Command>) {
             "Check host and configuration; hardware probing is opt-in.\n\nUsage: {invocation} doctor [OPTIONS]\n\nOptions:\n  --hardware           Read-only SDK discovery and target validation\n  --target ID          Select target with --hardware\n  --endpoint IP:PORT   Override SDK endpoint with --hardware"
         ),
         None => println!(
-            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config validate  Validate configuration offline\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  backend  Inspect or control configured backends\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  help     Show command help\n\nOptions:",
+            "notify-light {}\nPower-aware visual notifications for infrastructure.\n\nUsage: {invocation} [OPTIONS] [COMMAND]\n\nCommands:\n  init     Create local configuration\n  config   Validate configuration or export editor schema\n  status   Inspect local agent foundation status\n  doctor   Check host and prerequisites\n  preview  Render the reference ring (simulation by default)\n  devices  Discover OpenRGB controllers and zones\n  backend  Inspect or control configured backends\n  test     Identify physical LEDs on a selected ring\n  benchmark Measure SDK frame submission\n  help     Show command help\n\nOptions:",
             crate::build_info::version()
         ),
     }

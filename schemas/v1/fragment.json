@@ -1,0 +1,214 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "notify-light v1 fragment",
+  "description": "Editor schema for TOML. Full semantic validation is performed by notify-light config validate.",
+  "type": "object",
+  "properties": {
+    "backends": {
+      "type": "object",
+      "description": "Named backend definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "openrgb"
+            ],
+            "default": "openrgb",
+            "description": "Backend implementation. OpenRGB is the only supported type currently."
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Numeric loopback socket address with a nonzero port; external management requires IPv4. Validated by notify-light.",
+            "default": "127.0.0.1:6742"
+          },
+          "lifecycle": {
+            "type": "object",
+            "properties": {
+              "management": {
+                "type": "string",
+                "enum": [
+                  "unmanaged",
+                  "external"
+                ],
+                "default": "unmanaged",
+                "description": "unmanaged: no process signals; external: opt in to control an externally started dedicated backend."
+              },
+              "idle_policy": {
+                "type": "string",
+                "enum": [
+                  "retain",
+                  "suspend"
+                ],
+                "default": "retain",
+                "description": "retain: leave process state unchanged; suspend: resume for writes and suspend after successful activity."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "idle_policy": {
+                  "const": "suspend"
+                }
+              },
+              "required": [
+                "idle_policy"
+              ]
+            },
+            "then": {
+              "properties": {
+                "management": {
+                  "const": "external"
+                }
+              },
+              "required": [
+                "management"
+              ]
+            },
+            "description": "Optional process-management policy; unmanaged and retain by default."
+          }
+        },
+        "required": [
+          "endpoint"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "layouts": {
+      "type": "object",
+      "description": "Named layout definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "led_count": {
+            "type": "integer",
+            "description": "Reference ring LED count.",
+            "minimum": 15,
+            "maximum": 15,
+            "default": 15
+          },
+          "start_offset": {
+            "type": "integer",
+            "description": "First physical LED index.",
+            "minimum": 0,
+            "maximum": 14,
+            "default": 1
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "forward",
+              "reverse"
+            ],
+            "default": "forward",
+            "description": "Order in which the progress ring fills."
+          }
+        },
+        "required": [
+          "led_count",
+          "start_offset",
+          "direction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "presets": {
+      "type": "object",
+      "description": "Named visual preset definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "idle_color": {
+            "type": "string",
+            "description": "Raw idle RGB color.",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "default": "#B7972D"
+          },
+          "active_color": {
+            "type": "string",
+            "description": "Raw progress RGB color.",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "default": "#2563EB"
+          },
+          "base_brightness": {
+            "type": "integer",
+            "description": "Dimmed base brightness (percent).",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 43
+          },
+          "boundary_opacity": {
+            "type": "integer",
+            "description": "Progress boundary opacity (percent).",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 60
+          },
+          "fps": {
+            "type": "integer",
+            "description": "Target frame submission rate (FPS).",
+            "minimum": 1,
+            "maximum": 30,
+            "default": 20
+          }
+        },
+        "required": [
+          "idle_color",
+          "active_color",
+          "base_brightness",
+          "boundary_opacity",
+          "fps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "devices": {
+      "type": "object",
+      "description": "Named logical device definitions.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "description": "ID of a configured backend."
+          },
+          "layout": {
+            "type": "string",
+            "description": "ID of a configured layout."
+          },
+          "preset": {
+            "type": "string",
+            "description": "ID of a configured preset."
+          },
+          "controller": {
+            "type": "string",
+            "description": "Exact controller name from device discovery.",
+            "pattern": "\\S"
+          },
+          "serial": {
+            "type": "string",
+            "description": "Optional exact nonempty controller serial.",
+            "pattern": "\\S"
+          },
+          "zone": {
+            "type": "string",
+            "description": "Exact zone name from device discovery.",
+            "pattern": "\\S"
+          }
+        },
+        "required": [
+          "backend",
+          "layout",
+          "preset",
+          "controller",
+          "zone"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

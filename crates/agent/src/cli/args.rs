@@ -1,6 +1,6 @@
 use super::hardware_args::HardwareArgs;
 use crate::backend::lifecycle::Operation;
-use notify_light_core::ring::{Direction, Progress};
+use notify_light_core::{config::EditorSchema, ring::{Direction, Progress}};
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
@@ -56,6 +56,7 @@ pub enum Action {
     Status,
     Doctor,
     Validate,
+    ConfigSchema(EditorSchema),
     Backend { operation: Operation, id: Option<String> },
     Init {
         offline: bool,
@@ -86,6 +87,8 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
     .to_owned();
 
     let mut command = None;
+    let mut schema = None;
+    let mut schema_kind = None;
     let mut backend_operation = None;
     let mut backend_id = None;
     let mut help = false;
@@ -109,7 +112,18 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
             "--modular" => return Err("init generates a single file; use explicit include paths for modular configuration"),
             "--dry-run" if !dry_run => dry_run = true,
             "--hardware" if !probe => probe = true,
-            "validate" if command == Some(Command::Config) && !validate => validate = true,
+            "validate" if command == Some(Command::Config) && !validate && schema.is_none() => validate = true,
+            "schema" if command == Some(Command::Config) && !validate && schema.is_none() => {
+                schema = Some(EditorSchema::Root);
+            }
+            value if command == Some(Command::Config) && schema.is_some() && !value.starts_with('-') => {
+                if schema_kind.is_some() {
+                    return Err("only one schema document may be specified");
+                }
+                let kind = EditorSchema::parse(value)
+                    .ok_or("schema requires root, fragment, backends, layouts, presets or devices")?;
+                schema_kind = Some(kind);
+            }
             "--idle" => {
                 if idle {
                     return Err("idle specified more than once");
@@ -247,10 +261,16 @@ pub fn parse(mut input: impl Iterator<Item = OsString>) -> Result<Args, &'static
         }
         Action::Init { offline, dry_run }
     } else if command == Some(Command::Config) {
-        if !validate {
-            return Err("config requires validate");
+        if let Some(kind) = schema {
+            if config.is_some() {
+                return Err("config schema does not read a configuration file");
+            }
+            Action::ConfigSchema(schema_kind.unwrap_or(kind))
+        } else if validate {
+            Action::Validate
+        } else {
+            return Err("config requires validate or schema");
         }
-        Action::Validate
     } else if command == Some(Command::Status) {
         Action::Status
     } else if command == Some(Command::Doctor) {

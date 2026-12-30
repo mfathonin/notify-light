@@ -1,8 +1,10 @@
 //! Configuration location and read-only availability inspection.
 //! Schema, validated loading and configuration location.
 
+mod editor_schema;
 mod load;
 mod schema;
+pub use editor_schema::{EditorSchema, EDITOR_SCHEMA_URL};
 pub use load::load;
 pub use schema::*;
 

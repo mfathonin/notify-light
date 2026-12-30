@@ -2,7 +2,7 @@ use crate::backend::openrgb::{Client, Selector, Target};
 use notify_light_core::{
     config::{
         Config, ConfigLocation, Device, Result, DEFAULT_BACKEND_ID, DEFAULT_DEVICE_ID,
-        DEFAULT_LAYOUT_ID, DEFAULT_PRESET_ID,
+        DEFAULT_LAYOUT_ID, DEFAULT_PRESET_ID, EDITOR_SCHEMA_URL,
     },
     ring::LED_COUNT,
 };
@@ -154,8 +154,9 @@ pub(in crate::cli) fn run(path: Option<PathBuf>, offline: bool, dry_run: bool) -
             choose(&mut config)?;
         }
         config.validate()?;
-        // Serialize the typed root in declaration order, with schema_version first.
+        // Keep schema_version as the first property, after the editor directive.
         let content = toml::to_string_pretty(&config).map_err(|e| e.to_string())?;
+        let content = format!("#:schema {EDITOR_SCHEMA_URL}\n{content}");
         if !offline
             && !dry_run
             && !prompt(&format!(

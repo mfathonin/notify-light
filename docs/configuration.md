@@ -27,10 +27,82 @@ to generate an unbound configuration without connecting to OpenRGB or prompting.
 It uses the same layout and preset defaults as interactive initialization. Edit
 the configuration to bind hardware before applying, or use explicit device and
 zone indices. Offline initialization does not enable offline hardware control.
-Existing files are never overwritten. Initialization writes one file, beginning
-with `schema_version`. Use `--dry-run` to inspect the proposed configuration;
+Existing files are never overwritten. Initialization writes one TOML file, beginning
+with the optional editor schema directive and then `schema_version` as the first
+configuration property. Use `--dry-run` to inspect the proposed configuration;
 combine with `--offline` for an entirely offline dry run. Without `--offline`
 a terminal is required. New files use owner-only permissions on Unix.
+
+## Editor completion and validation
+
+Use an existing TOML language server with JSON Schema support, such as Taplo
+(Even Better TOML in VS Code, or Taplo through your editor's LSP configuration).
+New configurations include an editor-only comment; existing configs can add
+it before the first property without changing the configuration format.
+
+```toml
+#:schema https://projects.nararya.id/notify-light/schema/v1/config.json
+schema_version = 1
+```
+
+The public URL is a convenience alias for the current reviewed v1 schema.
+It may change during pre-1.0 development. For a schema matching a particular
+executable, export the embedded version; the command never reads a config,
+contacts OpenRGB, uses the network or writes files itself:
+
+```sh
+nlight config schema > notify-light.schema.json
+nlight config schema fragment > notify-light-fragment.schema.json
+```
+
+Store the exported files alongside the documents you edit (or use an editor
+schema association), and change the header comment to:
+
+```toml
+#:schema ./notify-light.schema.json
+schema_version = 1
+```
+
+For a fragment, use `#:schema ./notify-light-fragment.schema.json` and omit
+`schema_version`. Paths in these comments are relative to the edited
+document. Export `backends`, `layouts`, `presets` or `devices` for a fragment
+dedicated to one section; the generic `fragment` supports any combination.
+No empty fragment files or schema files are created by init. In an offline
+editor, export a local schema and replace the public directive before opening
+the TOML. `init --offline` itself never performs network access.
+
+The public endpoints (once the project domain redirect is configured) are:
+
+- `https://projects.nararya.id/notify-light/schema/v1/config.json`
+- `https://projects.nararya.id/notify-light/schema/v1/fragment.json`
+- `https://projects.nararya.id/notify-light/schema/v1/{backends,layouts,presets,devices}.json`
+
+The self-contained Draft 7 files are also in [schemas/v1](../schemas/v1).
+Use an immutable reviewed commit or release tag in GitHub raw URLs when
+pinning a specific revision. The schema is advisory, not an authorization or
+runtime input. Editors may fetch the URL and cache it; diagnostic timing and
+completion support depend on the editor/LSP. JSON Schema validates individual
+documents; it cannot load notify-light includes or resolve cross-file IDs,
+detect all endpoint conflicts, or check actual hardware. The CLI remains
+authoritative, and saving a file does not apply it to hardware.
+
+To validate the complete root and included fragments on save, configure your
+editor's optional save task or lint integration to run:
+
+```sh
+nlight config validate -c /path/to/config.toml
+```
+
+This does not wake OpenRGB. Use the root path even when saving a fragment.
+No editor-specific hooks are installed by notify-light, and the current CLI
+does not emit line-level semantic diagnostics.
+
+Developers regenerate the checked-in schema files with
+`python3 .github/scripts/config-schema.py`. The generator reads Rust field
+names, enum values and selected constants and provides explicit descriptions
+and semantic bounds; changes to custom validation must also update the
+generator. The existing CLI smoke checks verify generated files and embedded
+exports are identical.
 
 ## Example
 
@@ -89,7 +161,8 @@ conf.d/
   presets.toml
 ```
 
-Keep the schema version on the first line of the root, followed by the
+Keep the schema version as the first property of the root (after any editor
+header comment), followed by the
 explicit include list and any root tables:
 
 ```toml
