@@ -9,7 +9,7 @@ use crate::{
     output::hardware as output,
 };
 use notify_light_core::{
-    config::Lifecycle,
+    config::{Lifecycle, Rendering},
     ring::{Direction, Progress, Rgb, RingState, RingStyle, LED_COUNT},
 };
 use std::{
@@ -99,6 +99,35 @@ fn with_session(
     result?;
     restored?;
     Ok(())
+}
+
+/// Run the finite software animation using the selected preset FPS and one lease.
+/// Sample elapsed time, not frame count, so slow sends never extend the timeline
+/// or trigger a burst of catch-up frames.
+pub(in crate::cli) fn complete(target: Target, render: Rendering, lifecycle: Lifecycle) -> ExitCode {
+    finish(with_lifecycle(target.endpoint, lifecycle, || {
+        with_session(&target, render.style, |session| {
+            let duration = Duration::from_millis(u64::from(render.completion.duration_ms()));
+            let interval = Duration::from_secs_f64(1.0 / f64::from(render.fps));
+            println!(
+                "Completion · {} breaths · {:.2} s · {} FPS",
+                render.completion.repetitions(), duration.as_secs_f64(), render.fps
+            );
+            let started = Instant::now();
+            while !cancel::cancelled() {
+                let tick = Instant::now();
+                let elapsed = tick.duration_since(started);
+                if elapsed >= duration {
+                    break;
+                }
+                session.write(&render.completion.frame(elapsed, render.style))?;
+                wait(interval.saturating_sub(tick.elapsed())
+                    .min(duration.saturating_sub(started.elapsed())));
+            }
+            // with_session submits the exact final idle frame, including on cancellation.
+            Ok(())
+        })
+    }))
 }
 
 fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {

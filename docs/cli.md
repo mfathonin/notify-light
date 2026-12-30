@@ -42,7 +42,7 @@ Enrollment, agent daemon, automated OpenRGB lifecycle and central server are not
 
 ## Reference ring preview
 
-By default the local renderer produces a single simulated frame. Configuration is read when present; no OpenRGB connection is opened, no processes are started, and no LEDs are changed unless explicitly applying a hardware frame. The preview accepts finite decimal percentages in the range 0–100, including fractional values. It uses the reference-ring renderer with configurable preset, start offset and direction.
+By default the local renderer produces a single simulated frame or a completion timeline summary. Configuration is read when present; no OpenRGB connection is opened, no processes are started, and no LEDs are changed unless explicitly applying a hardware frame. The preview accepts finite decimal percentages in the range 0–100, including fractional values. It uses the reference-ring renderer with configurable preset, start offset and direction.
 
 ```sh
 notify-light preview --idle
@@ -50,11 +50,35 @@ notify-light preview --progress 0
 notify-light preview --progress 50
 notify-light preview --progress 73.5 --direction reverse
 notify-light preview --progress 100 --json
+notify-light preview --complete
+notify-light preview --complete --json
 ```
 
-Choose exactly one of `--idle` or `--progress PERCENT`. For progress, `--direction forward` (default) traverses increasing physical indices from LED 1, wrapping at the end; `reverse` traverses decreasing physical indices from LED 14, mirroring the forward sequence around LED 0. The start offset is measured in the selected direction from LED 0. This is a logical direction, not a verified clockwise orientation. `--config` selects an alternate file; `--target ID` selects a configured device. Output is plain text by default, readable without color; `--json` emits one frame document with schema version 1. The `colors` array contains 15 RGB hex strings ordered by zero-based physical LED index; `simulation` is always true. Idle has null `progress_percent` and `direction`, while active 0% uses the dimmed base. Invalid inputs exit 2.
+Choose exactly one of `--idle`, `--progress PERCENT` or `--complete`. For progress, `--direction forward` (default) traverses increasing physical indices from LED 1, wrapping at the end; `reverse` traverses decreasing physical indices from LED 14, mirroring the forward sequence around LED 0. The start offset is measured in the selected direction from LED 0. This is a logical direction, not a verified clockwise orientation. `--config` selects an alternate file; `--target ID` selects a configured device. Output is plain text by default, readable without color; `--json` emits one frame document with schema version 1. The `colors` array contains 15 RGB hex strings ordered by zero-based physical LED index; `simulation` is always true. Idle has null `progress_percent` and `direction`, while active 0% uses the dimmed base. Invalid inputs exit 2.
 
 The raw idle color is #B7972D; active unfilled LEDs are dimmed to 43% (#4F4113). Full progress uses #2563EB. The first LED blends in with fractional coverage, capped at 60% opacity until the final LED starts filling; its cap then rises continuously to 100% as the ring closes. The moving end uses a separate fractional coverage blend: 60% opacity at half coverage, with continuous transitions at whole LED boundaries. At exact whole-LED progress the last covered LED is fully lit, except when it is the capped starting LED; at 100% all 15 LEDs are fully blue. No additional gamma/white-balance correction is applied at this stage. Actual optical appearance and direction require hardware acceptance.
+
+### Completion
+
+`preview --complete` describes a deterministic software-rendered timeline without
+waiting or accessing hardware. Its JSON report contains the duration, repetitions,
+target FPS, LED count and start/peak/end colors rather than a single frame.
+By default, the 15 LEDs transition from full progress blue to three green
+breaths and back to exact idle amber in 4.5 seconds. The configured duration
+includes both transitions and cannot exceed 7 seconds. Completion is uniform
+across the ring; direction and offset do not affect it.
+
+```sh
+nlight preview --complete --apply
+```
+
+This runs the effect using one SDK session and the configured preset FPS, then
+returns to idle. No mode switching, native effect, server start or service
+installation is performed. With the opted-in suspend policy the backend resumes
+for the animation and suspends after successful cleanup; Ctrl+C/SIGTERM
+attempt idle restoration using the existing session. A lost connection may
+leave the last frame visible. No catch-up burst is sent; slow writes may skip
+samples, and SDK connection/cleanup latency is separate from the bounded timeline.
 
 ## Explicit OpenRGB SDK sessions
 
@@ -81,9 +105,9 @@ nlight preview --idle --apply --device 0 --zone 1
 With the default offset the tester starts at LED 1 (forward) or LED 14 (reverse) and accepts n/p, a zero-based LED index, b PERCENT,
 or q (press Enter after each command). With `--led` it holds a single red LED for
 one second. The benchmark sweeps 0–100% using one SDK connection and caps
-submission at 30 FPS (2–600 frames), default 20 FPS. Test and benchmark restore the reference idle
+submission at 30 FPS (2–600 frames), default 20 FPS. Completion, test and benchmark restore the reference idle
 frame from the selected preset on normal completion and attempt restoration for SIGINT/SIGTERM when the
-connection remains valid. A one-shot apply intentionally leaves its frame visible;
+connection remains valid. A one-shot idle/progress apply intentionally leaves its frame visible;
 use an explicit idle apply to clear it. SDK v3–5 submissions have no hardware
 acknowledgement. An error or hard kill may leave the last visible frame in place.
 Do not rescan, hotplug or run another writer during an active session.

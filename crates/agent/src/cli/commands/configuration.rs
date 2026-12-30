@@ -20,6 +20,7 @@ pub(in crate::cli) fn run(
     hardware: HardwareArgs,
     direction: Option<Direction>,
     progress: Option<Progress>,
+    complete: bool,
     path: Option<PathBuf>,
     json: bool,
 ) -> ExitCode {
@@ -49,6 +50,10 @@ pub(in crate::cli) fn run(
     use super::{hardware as commands, preview};
     match command {
         Command::Devices => commands::devices(endpoint, json, lifecycle),
+        Command::Preview if complete => match target {
+            Some(target) => commands::complete(target, render, lifecycle),
+            None => preview::completion(render, json),
+        },
         Command::Preview => {
             let state = progress.map_or(RingState::Idle, |p| {
                 RingState::Progress(p, render.direction)

@@ -180,6 +180,142 @@
             "minimum": 1,
             "maximum": 30,
             "default": 20
+          },
+          "completion": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "Peak RGB color of completion breaths.",
+                "pattern": "^#[0-9A-Fa-f]{6}$",
+                "default": "#22C55E"
+              },
+              "duration_ms": {
+                "type": "integer",
+                "description": "Total completion time including entry and return to idle (milliseconds).",
+                "minimum": 1500,
+                "maximum": 7000,
+                "default": 4500
+              },
+              "repetitions": {
+                "type": "integer",
+                "description": "Number of breathing cycles; each requires at least 750 ms plus 750 ms total for transitions.",
+                "minimum": 1,
+                "maximum": 5,
+                "default": 3
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "repetitions": {
+                      "const": 1
+                    }
+                  },
+                  "required": [
+                    "repetitions"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "duration_ms": {
+                      "minimum": 1500
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "repetitions": {
+                      "const": 2
+                    }
+                  },
+                  "required": [
+                    "repetitions"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "duration_ms": {
+                      "minimum": 2250
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "anyOf": [
+                    {
+                      "not": {
+                        "required": [
+                          "repetitions"
+                        ]
+                      }
+                    },
+                    {
+                      "properties": {
+                        "repetitions": {
+                          "const": 3
+                        }
+                      },
+                      "required": [
+                        "repetitions"
+                      ]
+                    }
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "duration_ms": {
+                      "minimum": 3000
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "repetitions": {
+                      "const": 4
+                    }
+                  },
+                  "required": [
+                    "repetitions"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "duration_ms": {
+                      "minimum": 3750
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "repetitions": {
+                      "const": 5
+                    }
+                  },
+                  "required": [
+                    "repetitions"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "duration_ms": {
+                      "minimum": 4500
+                    }
+                  }
+                }
+              }
+            ],
+            "description": "Optional software-rendered completion effect; defaults apply to omitted fields."
           }
         },
         "required": [

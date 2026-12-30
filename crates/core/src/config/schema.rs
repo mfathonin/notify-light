@@ -1,5 +1,8 @@
 //! Declarative configuration for the reference-ring prototype.
-use crate::ring::{Direction, Rgb, RingStyle, LED_COUNT};
+use crate::ring::{
+    CompletionStyle, Direction, Rgb, RingStyle, COMPLETION, DEFAULT_COMPLETION_MS,
+    DEFAULT_COMPLETION_REPETITIONS, LED_COUNT,
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, net::SocketAddr};
 
@@ -111,6 +114,33 @@ pub struct Preset {
     pub base_brightness: u8,
     pub boundary_opacity: u8,
     pub fps: u32,
+    #[serde(default)]
+    pub completion: Completion,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Completion {
+    pub color: String,
+    pub duration_ms: u32,
+    pub repetitions: u32,
+}
+
+impl Default for Completion {
+    fn default() -> Self {
+        Self {
+            color: hex(COMPLETION),
+            duration_ms: DEFAULT_COMPLETION_MS,
+            repetitions: DEFAULT_COMPLETION_REPETITIONS,
+        }
+    }
+}
+
+impl Completion {
+    fn rendering(&self) -> Result<CompletionStyle> {
+        CompletionStyle::new(color(&self.color)?, self.duration_ms, self.repetitions)
+            .ok_or_else(|| "completion requires 1500–7000 ms, 1–5 repetitions and at least 750 ms per breath plus 750 ms for transitions".into())
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -127,6 +157,7 @@ pub struct Device {
 #[derive(Clone, Copy)]
 pub struct Rendering {
     pub style: RingStyle,
+    pub completion: CompletionStyle,
     pub direction: Direction,
     pub fps: u32,
 }
@@ -135,6 +166,7 @@ impl Default for Rendering {
     fn default() -> Self {
         Self {
             style: RingStyle::default(),
+            completion: CompletionStyle::default(),
             direction: Direction::Forward,
             fps: DEFAULT_FPS,
         }
@@ -158,6 +190,7 @@ impl Preset {
     fn validate(&self) -> Result<()> {
         color(&self.idle_color)?;
         color(&self.active_color)?;
+        self.completion.rendering()?;
         if self.base_brightness > 100
             || self.boundary_opacity > 100
             || !(1..=30).contains(&self.fps)
@@ -200,6 +233,7 @@ impl Config {
                     base_brightness: (style.base_brightness * 100.0).round() as u8,
                     boundary_opacity: (style.boundary_opacity * 100.0).round() as u8,
                     fps: DEFAULT_FPS,
+                    completion: Completion::default(),
                 },
             )]),
             devices: BTreeMap::new(),
@@ -300,6 +334,7 @@ impl Config {
             render.style.base_brightness = f64::from(preset.base_brightness) / 100.0;
             render.style.boundary_opacity = f64::from(preset.boundary_opacity) / 100.0;
             render.fps = preset.fps;
+            render.completion = preset.completion.rendering()?;
         }
         Ok(render)
     }

@@ -51,6 +51,7 @@ pub fn run(input: impl Iterator<Item = OsString>) -> ExitCode {
             hardware,
             direction,
             progress,
-        } => commands::configuration::run(command, hardware, direction, progress, config, json),
+            complete,
+        } => commands::configuration::run(command, hardware, direction, progress, complete, config, json),
     }
 }

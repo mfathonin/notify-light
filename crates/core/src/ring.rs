@@ -4,6 +4,15 @@ pub const LED_COUNT: usize = 15;
 pub const START_OFFSET: usize = 1;
 pub const IDLE: Rgb = Rgb(0xB7, 0x97, 0x2D);
 pub const ACTIVE: Rgb = Rgb(0x25, 0x63, 0xEB);
+pub const COMPLETION: Rgb = Rgb(0x22, 0xC5, 0x5E);
+pub const DEFAULT_COMPLETION_MS: u32 = 4500;
+pub const MIN_COMPLETION_MS: u32 = 1500;
+pub const MAX_COMPLETION_MS: u32 = 7000;
+pub const DEFAULT_COMPLETION_REPETITIONS: u32 = 3;
+pub const MAX_COMPLETION_REPETITIONS: u32 = 5;
+pub const COMPLETION_ENTER_MS: u32 = 250;
+pub const COMPLETION_EXIT_MS: u32 = 500;
+pub const MIN_BREATH_MS: u32 = 750;
 const BASE_BRIGHTNESS: f64 = 0.43;
 const BOUNDARY_OPACITY: f64 = 0.60;
 
@@ -130,4 +139,63 @@ fn progress_frame(progress: Progress, direction: Direction, style: RingStyle) ->
     }
 
     frame
+}
+
+
+/// A bounded, hardware-independent completion timeline. The caller owns pacing.
+#[derive(Clone, Copy, Debug)]
+pub struct CompletionStyle {
+    color: Rgb,
+    duration_ms: u32,
+    repetitions: u32,
+}
+
+impl Default for CompletionStyle {
+    fn default() -> Self {
+        Self {
+            color: COMPLETION,
+            duration_ms: DEFAULT_COMPLETION_MS,
+            repetitions: DEFAULT_COMPLETION_REPETITIONS,
+        }
+    }
+}
+
+impl CompletionStyle {
+    pub fn new(color: Rgb, duration_ms: u32, repetitions: u32) -> Option<Self> {
+        if !(MIN_COMPLETION_MS..=MAX_COMPLETION_MS).contains(&duration_ms)
+            || !(1..=MAX_COMPLETION_REPETITIONS).contains(&repetitions)
+            || duration_ms < COMPLETION_ENTER_MS + COMPLETION_EXIT_MS + repetitions * MIN_BREATH_MS
+        {
+            return None;
+        }
+        Some(Self { color, duration_ms, repetitions })
+    }
+
+    pub fn duration_ms(self) -> u32 { self.duration_ms }
+    pub fn repetitions(self) -> u32 { self.repetitions }
+    pub fn color(self) -> Rgb { self.color }
+
+    /// Start at full progress, breathe without black flashes, return to exact idle.
+    /// Elapsed times after the deadline always render idle.
+    pub fn frame(self, elapsed: std::time::Duration, style: RingStyle) -> [Rgb; LED_COUNT] {
+        let ms = elapsed.as_secs_f64() * 1000.0;
+        let enter = f64::from(COMPLETION_ENTER_MS);
+        let end = f64::from(self.duration_ms);
+        let fade = end - f64::from(COMPLETION_EXIT_MS);
+        // The progress base brightness is not a global brightness cap.
+        let trough = Rgb(0, 0, 0).blend(self.color, 0.25);
+        let smooth = |t: f64| (1.0 - (std::f64::consts::PI * t).cos()) / 2.0;
+        let color = if ms >= end {
+            style.idle
+        } else if ms < enter {
+            style.active.blend(trough, smooth(ms / enter))
+        } else if ms < fade {
+            let phase = (ms - enter) / (fade - enter) * f64::from(self.repetitions);
+            let intensity = (1.0 - (std::f64::consts::TAU * phase).cos()) / 2.0;
+            trough.blend(self.color, intensity)
+        } else {
+            trough.blend(style.idle, smooth((ms - fade) / (end - fade)))
+        };
+        [color; LED_COUNT]
+    }
 }

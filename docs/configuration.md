@@ -137,6 +137,11 @@ base_brightness = 43
 boundary_opacity = 60
 fps = 20
 
+[presets.default.completion]
+color = "#22C55E"
+duration_ms = 4500
+repetitions = 3
+
 [devices.default]
 backend = "openrgb"
 layout = "ring"
@@ -152,6 +157,25 @@ The reference layout supports exactly 15 LEDs and offsets 0–14. Colors are
 raw RGB hex strings; brightness and boundary opacity are percentages 0–100.
 FPS is 1–30. Reverse direction mirrors the offset around LED 0. Generic
 layouts and color calibration remain later milestones.
+
+## Completion effect
+
+The optional completion table is part of each visual preset. Old configurations
+remain valid and use the defaults shown above; individual fields may also be
+omitted. Newly initialized configurations include these defaults.
+
+- `color`: raw peak RGB color; the breathing trough is 25% of that color.
+- `duration_ms`: total animation time, including a 250 ms entry from full
+  progress and a 500 ms return to the exact idle color. Accepts 1500–7000 ms.
+- `repetitions`: 1–5 full breathing cycles, each at least 750 ms. For example,
+  five cycles require at least 4500 ms. The CLI validates this relationship.
+- The enclosing preset's `fps` controls sampling (default 20); low rates
+  can miss peaks. `base_brightness` and `boundary_opacity` remain progress
+  rendering controls, not global brightness caps.
+
+Use `nlight preview --complete` to inspect the timeline offline, or add
+`--apply` to run it on the selected device. No native OpenRGB mode change is
+made. The time limit covers rendering, not connection or cleanup latency.
 
 ## Multiple files
 
