@@ -27,7 +27,7 @@ Make infrastructure activity visible without leaving resource-intensive RGB soft
 
 ## Development CLI
 
-The Cargo workspace contains the `notify-light-core` library and `notify-light` executable. During v0.2 development, the workspace also contains the `notify-light-server` domain library. It does not yet expose a server command or listener. On a development machine with Rust/Cargo (not a managed hypervisor):
+The Cargo workspace contains the `notify-light-core` library, the `notify-light` agent and the experimental `notify-light-server` executable. See the [server development guide](docs/server-runtime.md) for the loopback health check. On a development machine with Rust/Cargo:
 
 ```sh
 cargo build --locked --workspace
@@ -64,7 +64,7 @@ For opt-in development builds from an open pull request, see [PR preview install
 printf '%s\n' 'progress 25' 'progress 75' 'complete' 'idle' 'quit' | nlight agent
 ```
 
-This is an offline foreground event loop. Use `--apply` only with a configured, dedicated OpenRGB SDK target. See [local agent runtime](docs/agent-runtime.md). The central server, daemon, REST ingress and Gotify integration are later milestones.
+This is an offline foreground event loop. Use `--apply` only with a configured, dedicated OpenRGB SDK target. See [local agent runtime](docs/agent-runtime.md). Agent daemon operation, server event ingress and Gotify integration are later milestones.
 
 ## License
 

@@ -41,7 +41,8 @@ source/target/request identity for idempotency and a database-assigned revision.
 Current snapshots exclude expired latest records and feed the existing
 arbitration selector. See [ADR 0007](adr/0007-sqlite-event-storage.md).
 The Rust connection adapter executes canonical SQL and commits acceptance
-before returning receipts; no running server or agent persistence is introduced.
+before returning receipts. The [foreground server runtime](server-runtime.md)
+owns that connection and provides a loopback HTTP health endpoint after setup.
 
 ## OpenRGB SDK prototype
 

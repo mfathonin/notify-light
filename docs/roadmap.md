@@ -26,8 +26,8 @@ development steps, not separate published releases.
 2. SQLite-backed event lifecycle, revision assignment, deduplication and expiry.
    The [storage contract and Rust adapter](adr/0007-sqlite-event-storage.md)
    provide durable acceptance and active snapshots.
-3. Server configuration, HTTP service, health endpoint and authenticated
-   native event ingress.
+3. [Server configuration, HTTP service and health endpoint](server-runtime.md),
+   followed by authenticated native event ingress.
 4. Routing configuration and Gotify-compatible message submission.
 5. Agent enrollment, authenticated state delivery and reconnect/recovery;
    keep LED frame rendering and lifecycle control local.
