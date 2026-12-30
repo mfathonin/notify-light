@@ -45,7 +45,7 @@ gh attestation verify notify-light-v0.0.1-linux-amd64.tar.gz \
   --source-digest SOURCE_COMMIT_SHA
 ```
 
-Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The standalone installer instead verifies the signed checksum using the embedded project public key, the exact archive filename and digest, and the executable version. CI verifies GitHub provenance before signing. This separates maintainer provenance from anonymous end-user verification. See [installation and lifecycle](installation.md). The first signed release must be validated before claiming the installation path is verified. No release is published by this workflow. All pre-1.0 versions are experimental.
+Apply the same provenance verification to SHA256SUMS. A checksum alone is not publisher authentication. The standalone installer instead verifies the signed checksum using the embedded project public key, the exact archive filename and digest, and the executable version. CI verifies GitHub provenance before signing. This separates maintainer provenance from anonymous end-user verification. See [installation and lifecycle](installation.md). Each new signed release must be validated before claiming its installation path is verified. No release is published by this workflow. All pre-1.0 versions are experimental.
 
 ## Release signing
 
@@ -71,9 +71,18 @@ This trust model authenticates releases to the project signing key, not directly
 
 ## Public project distribution
 
-The public umbrella is `projects.nararya.id`. The official installer endpoint is `https://projects.nararya.id/notify-light/install.sh`. Cloudflare handles HTTPS and an exact-path Single Redirect (HTTP 302) to the raw installer at a published, immutable release tag. GitHub Releases remains the binary source. No Worker, origin server, tunnel, or separate artifact store is required. Other paths in the namespace are reserved for future use.
+The public umbrella is `projects.nararya.id`. The official installer endpoint is `https://projects.nararya.id/notify-light/install.sh`. Cloudflare handles HTTPS and an exact-path Single Redirect (HTTP 302) to the raw installer at a published, immutable release tag. GitHub Releases remains the binary source. No Worker, origin server, tunnel, or separate artifact store is required. The v0.1.0 promotion also exposes the editor schema aliases described below.
 
-The initial target is `https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh`. The installer revision and selected application version are independent. Do not redirect to a moving branch or unpublished revision. A 302 allows the target to be changed without intentionally establishing a permanent redirect.
+The initial target is `https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh`. Once v0.1.0 is published and verified, the intended mappings share the immutable tag base `https://raw.githubusercontent.com/mfathonin/notify-light/v0.1.0/`:
+
+| Public path | Path under tagged base |
+|---|---|
+| `/notify-light/install.sh` | `scripts/install.sh` |
+| `/notify-light/schema/v1/config.json` | `schemas/v1/config.json` |
+| `/notify-light/schema/v1/fragment.json` | `schemas/v1/fragment.json` |
+| `/notify-light/schema/v1/{backends,layouts,presets,devices}.json` | `schemas/v1/{backends,layouts,presets,devices}.json` (matching filename) |
+
+These are path mappings, not a literal wildcard forwarding rule: the installer and schema directory names differ. Restrict redirects to the intended files, retain HTTP 302, and verify every mapping after promotion. Do not update the installer endpoint or schema aliases to an unpublished tag. See [v0.1.0 release readiness](releases/v0.1.0.md). The installer revision and selected application version are independent. Do not redirect to a moving branch or unpublished revision. A 302 allows the target to be changed without intentionally establishing a permanent redirect.
 
 ### Distribution release checklist
 

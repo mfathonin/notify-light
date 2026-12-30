@@ -1,6 +1,6 @@
 # Local agent runtime
 
-PR #15 adds a deliberately small foreground runtime for local event playback.
+v0.1.0 provides a deliberately small foreground runtime for local event playback.
 It is not a daemon, service, network listener or persistent queue. The process
 reads one event per line from standard input and exits at EOF or `quit`.
 
@@ -36,6 +36,9 @@ serializes writes through the existing lifecycle lease, and restores idle on
 normal EOF, `quit`, interruption or a valid session cleanup path. An SDK error
 stops further writes and leaves the backend available for explicit recovery.
 
-The runtime intentionally has no network ingress yet. PR #16 will keep the
-local runtime and distribution separate; server ingress and event routing are
-planned for v0.2.
+The runtime intentionally has no network ingress yet. With external/suspend
+policy, OpenRGB remains awake while the applied foreground session owns the
+SDK connection, even between input lines. It suspends after successful session
+cleanup, not after each `idle` event. Completion is synchronous; subsequent
+input is processed after the animation, unless interrupted. Server ingress
+and event routing are planned for v0.2.

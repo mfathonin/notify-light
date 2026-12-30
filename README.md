@@ -2,7 +2,7 @@
 
 A lightweight, power-aware, self-hosted visual notification platform for homelabs. Turn infrastructure events into customizable physical RGB notifications.
 
-**Status:** experimental CLI foundation; [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1) is available for Linux AMD64. The published foundation release has no agent runtime or hardware control; development adds explicit OpenRGB SDK sessions.
+**Status:** experimental Linux AMD64 agent. v0.1.0 introduces the foreground event runtime and reference-ring OpenRGB SDK control. See [releases](https://github.com/mfathonin/notify-light/releases) for published versions and [v0.1.0 release readiness](docs/releases/v0.1.0.md) for scope and verification. The earlier v0.0.1 foundation has no agent runtime or hardware control.
 
 ## Why
 
@@ -54,9 +54,17 @@ nlight -v
 nlight doctor
 ```
 
-The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is not required for this foundation release. Doctor may warn about a missing configuration; installation does not create configuration or start a service. On development builds, use `nlight init` to select a reference ring, or `nlight init --offline` for an offline template. See [configuration](docs/configuration.md) and [opt-in backend lifecycle](docs/backend-lifecycle.md).
+The shorthand is optional; `notify-light` is the canonical executable. OpenRGB is optional for offline operation. Doctor may warn about a missing configuration; installation does not create configuration or start a service. With v0.1.0 or a compatible preview, use `nlight init` to select a reference ring, or `nlight init --offline` for an offline template. See [configuration](docs/configuration.md) and [opt-in backend lifecycle](docs/backend-lifecycle.md).
 
 For opt-in development builds from an open pull request, see [PR preview installation](docs/installation.md#opt-in-pr-previews). These builds require GitHub authentication and compatible unzip, but no Python, jq or companion script. They are not signed releases.
+
+## Local events (v0.1.0)
+
+```sh
+printf '%s\n' 'progress 25' 'progress 75' 'complete' 'idle' 'quit' | nlight agent
+```
+
+This is an offline foreground event loop. Use `--apply` only with a configured, dedicated OpenRGB SDK target. See [local agent runtime](docs/agent-runtime.md). The central server, daemon, REST ingress and Gotify integration are later milestones.
 
 ## License
 

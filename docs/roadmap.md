@@ -5,7 +5,7 @@ Milestones describe development scope; consult release notes for shipped functio
 | Milestone | Scope |
 |---|---|
 | v0.0.x | Project docs, Rust workspace, lightweight compilation check, AMD64 MUSL preview artifacts, manual draft-release workflow, version-aware signed installer, branded distribution endpoint, manual smoke verification |
-| v0.1.0 | Opt-in PR preview installation and stable rollback, 15-LED ring reference prototype, OpenRGB SDK, typed TOML configuration and initialization, editor schemas and offline export, suspend/resume, progress and completion effects, manual hardware acceptance |
+| v0.1.0 | Opt-in PR preview installation and stable rollback, 15-LED ring reference prototype, OpenRGB SDK, typed TOML configuration and initialization, editor schemas and offline export, suspend/resume, progress and completion effects, foreground stdin agent runtime, manual hardware acceptance |
 | v0.2.0 | Docker server, REST API, Gotify-compatible ingress, SQLite, enrollment, routing/priority |
 | v0.2.x | Installer and CLI output hierarchy, concise default summaries and opt-in diagnostic detail ([#6](https://github.com/mfathonin/notify-light/issues/6)) |
 | v0.3.0 | Formal unit/integration/installer testing, formatting/linting and regression checks, mock backend, generic ring/linear/perimeter/single RGB layouts, per-device color-calibration model, WLED, ARM64, security checks |
@@ -18,5 +18,5 @@ Initial versions are experimental; do not claim stable hardware behavior. Avoid 
 ## Maintainability checkpoints
 
 Review affected code on each PR and the relevant whole codebase before each milestone release, following [the maintainability guide](maintainability.md). Track and prioritize actionable findings; formal automated quality checks remain part of v0.3.
-The [foundation review](maintenance-reviews/0001-foundation.md) records initial findings and follow-up targets.
+The [foundation review](maintenance-reviews/0001-foundation.md) records initial findings and follow-up targets. See [v0.1.0 release readiness](releases/v0.1.0.md) for milestone acceptance and remaining publication gates.
 
