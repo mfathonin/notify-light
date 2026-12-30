@@ -1,3 +1,4 @@
-//! Central server domain logic, independent of transport and persistence.
+//! Central server domain logic and persistence boundary.
 
 pub mod arbitration;
+pub mod storage;

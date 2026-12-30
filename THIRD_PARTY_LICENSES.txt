@@ -1,6 +1,6 @@
 # Third-party license notices
 
-The following notices correspond to the registry dependencies in Cargo.lock.
+The following notices correspond to the agent's registry dependencies (including shared core dependencies) in Cargo.lock.
 The MIT option is selected for dual-licensed dependencies where available.
 Unicode data also carries the Unicode license.
 

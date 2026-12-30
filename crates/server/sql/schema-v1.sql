@@ -1,6 +1,5 @@
--- Initial durable event schema. Apply only to a new empty database.
--- The connection owner must enable foreign_keys before applying migrations.
-BEGIN IMMEDIATE;
+-- Initial durable event schema. Apply only to a new empty database inside
+-- a caller-owned immediate transaction, with foreign keys enabled beforehand.
 
 CREATE TABLE event_updates (
     revision INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -73,5 +72,5 @@ BEGIN
           AND NEW.kind IN ('complete', 'recover', 'acknowledge');
 END;
 
+PRAGMA application_id = 0x4E4C4954;
 PRAGMA user_version = 1;
-COMMIT;

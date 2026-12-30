@@ -40,8 +40,8 @@ transactionally maintained active projection. A routed update has a
 source/target/request identity for idempotency and a database-assigned revision.
 Current snapshots exclude expired latest records and feed the existing
 arbitration selector. See [ADR 0007](adr/0007-sqlite-event-storage.md).
-The canonical SQL and storage smoke checks precede the Rust connection
-adapter; no running server or agent persistence is introduced by the schema.
+The Rust connection adapter executes canonical SQL and commits acceptance
+before returning receipts; no running server or agent persistence is introduced.
 
 ## OpenRGB SDK prototype
 
