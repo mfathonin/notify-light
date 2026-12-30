@@ -85,7 +85,7 @@ pub fn print_report(
             "Not checked"
         }
     );
-    println!("Agent runtime Not implemented");
+    println!("Agent daemon  Not implemented");
     println!(
         "Default target {}",
         if target_configured {

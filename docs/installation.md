@@ -2,7 +2,7 @@
 
 The agent foundation targets Linux AMD64 (x86_64). The installer is a standalone POSIX shell script using GNU/Linux utilities. It installs a native binary and does not install OpenRGB, configure LEDs, create service units, or start an agent. All versions before v1.0 are experimental.
 
-The first signed release, [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1), and the public distribution endpoint are available. The initial endpoint and installation were validated on Alpine Linux AMD64. Preview artifacts are outside the installer's trust contract; preview installation is planned for v0.3.
+The first signed release, [v0.0.1](https://github.com/mfathonin/notify-light/releases/tag/v0.0.1), and the public distribution endpoint are available. The initial endpoint and installation were validated on Alpine Linux AMD64. Starting with v0.1.0, the installer supports explicit PR preview opt-in with a separate development trust model. Preview artifacts are not signed releases.
 
 ## Prerequisites
 
@@ -42,10 +42,10 @@ curl -fsSL https://projects.nararya.id/notify-light/install.sh -o install.sh
 # Review the downloaded script before executing it.
 cat install.sh
 sh install.sh --help
-sudo sh install.sh --system --version 0.0.1
+sudo sh install.sh --system --version 0.1.0 # after publication
 ```
 
-The public endpoint redirects to a reviewed, published installer revision. For a pinned direct download or independent comparison, use the [v0.0.1 tagged installer](https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh). The installer revision and the application release selected by `--version` are independent. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
+The public endpoint redirects to a reviewed, published installer revision. For a pinned direct download or independent comparison, use the installer from the selected published tag, e.g. [v0.0.1](https://raw.githubusercontent.com/mfathonin/notify-light/v0.0.1/scripts/install.sh) or v0.1.0 after publication. The installer revision and the application release selected by `--version` are independent. Trust the installer through the selected source revision and HTTPS; inspect it before executing it, especially with elevated privileges. The embedded project verification key authenticates release assets, not the installer itself.
 
 Specify a numeric version (with or without the v prefix), or omit it for the latest published stable release. Public assets are downloaded over HTTPS from the fixed GitHub repository. The signed archive name and executable version must match the selected tag. The default path accepts only official signed releases; draft assets are not publicly accessible. PR previews require explicit opt-in and follow a separate trust model.
 
@@ -98,7 +98,7 @@ Keep a copy of the installer for offline lifecycle operations. Execute the saved
 ```sh
 sudo sh install.sh status
 sudo sh install.sh upgrade
-sudo sh install.sh upgrade --version 0.0.2
+sudo sh install.sh upgrade --version 0.1.0 # after publication
 sudo sh install.sh rollback
 sudo sh install.sh rollback --version 0.0.1
 sudo sh install.sh uninstall
@@ -131,7 +131,7 @@ The installer embeds the project's public verification key (see [release signing
 
 ## Opt-in PR previews
 
-Development reviewers only. A preview is not a signed release. Review the exact PR changes and workflow before installation; use a disposable VM or isolated prefix, not a production host. The public endpoint still serves the v0.0.1 installer until a newer signed release is promoted; that installer does not understand preview directories. Keep the newer installer for **all** lifecycle operations after a preview has been activated.
+Development reviewers only. A preview is not a signed release. Review the exact PR changes and workflow before installation; use a disposable VM or isolated prefix, not a production host. Until v0.1.0 is published and its installer is promoted, the public endpoint may still serve the v0.0.1 installer, which does not understand preview directories. Keep the newer installer for **all** lifecycle operations after a preview has been activated.
 
 Download only the generated `scripts/install.sh` from a reviewed, pinned revision (or use a trusted checkout). The same standalone script supports file execution and `curl | sh -s -- install --pr NUMBER`. A preview requires GitHub CLI authenticated as the user running the installer, Info-ZIP-compatible unzip (including ZIP member inspection), tar, gzip and the applicable existing Linux utilities. It does not require Python, jq, a companion script or OpenSSL. The signed-release path does not require gh or unzip. On minimal Alpine, install only missing/incompatible tools reported by `check --pr NUMBER` (for example `apk add gh unzip`).
 

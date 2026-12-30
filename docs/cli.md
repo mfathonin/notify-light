@@ -144,7 +144,7 @@ Schema version 1 includes the command, inspection result (`ok`, `warning` or `er
   "schema_version": 1,
   "command": "status",
   "result": "warning",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "runtime": "not_implemented",
   "hardware": "not_checked",
   "config": {
@@ -156,5 +156,5 @@ Schema version 1 includes the command, inspection result (`ok`, `warning` or `er
 }
 ```
 
-Schemas may evolve during pre-1.0 development. No credentials or configuration contents are included.
+The `runtime: not_implemented` field refers to the persistent agent daemon, not the available foreground `agent` command. Schemas may evolve during pre-1.0 development. No credentials or configuration contents are included.
 
