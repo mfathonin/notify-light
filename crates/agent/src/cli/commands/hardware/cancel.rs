@@ -85,6 +85,20 @@ mod linux {
         Ok(())
     }
 
+    pub fn wait(duration: std::time::Duration) {
+        let Some(wakeup) = WAKEUP.get() else { return };
+        let mut fd = PollFd {
+            fd: wakeup.reader.as_raw_fd(),
+            events: POLLIN,
+            revents: 0,
+        };
+        // Wake immediately on SIGINT/SIGTERM while waiting to reconnect.
+        let millis = duration.as_millis().min(c_int::MAX as u128) as c_int;
+        unsafe {
+            poll(&mut fd, 1, millis);
+        }
+    }
+
     pub struct TerminalInput {
         file: File,
     }
@@ -188,7 +202,8 @@ mod linux {
                                             },
                                         ];
                                         // SAFETY: both descriptors are live and the array is valid.
-                                        let result = unsafe { poll(fds.as_mut_ptr(), fds.len(), -1) };
+                                        let result =
+                                            unsafe { poll(fds.as_mut_ptr(), fds.len(), -1) };
                                         if super::cancelled() || fds[1].revents != 0 {
                                             return Ok(None);
                                         }
@@ -227,7 +242,12 @@ pub fn cancelled() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-pub use linux::{install, TerminalInput};
+pub use linux::{install, wait, TerminalInput};
+
+#[cfg(not(target_os = "linux"))]
+pub fn wait(duration: std::time::Duration) {
+    std::thread::sleep(duration);
+}
 
 #[cfg(not(target_os = "linux"))]
 pub fn install() -> Result<(), String> {

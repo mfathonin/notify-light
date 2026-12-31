@@ -17,24 +17,25 @@ use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::Mutex, task, time::timeout};
+use tokio::{task, time::timeout};
+use crate::runtime::EventBackend;
 
 use crate::producers::{authenticate, Producer};
 
 #[derive(Clone)]
 struct Ingress {
     producers: Arc<[Producer]>,
-    store: Arc<Mutex<EventStore>>,
+    backend: EventBackend,
 }
 
-pub(super) fn router(store: EventStore, producers: Vec<Producer>) -> Router {
+pub(super) fn router(backend: EventBackend, producers: Vec<Producer>) -> Router {
     Router::new()
         .route("/v1/events", post(accept_event))
         .route("/message", post(gotify::accept_message))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(Ingress {
             producers: producers.into(),
-            store: Arc::new(Mutex::new(store)),
+            backend,
         })
 }
 
@@ -134,7 +135,10 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
                 kind,
             },
             accepted_at,
-        )
+        ).map(|receipt| {
+            let changed = !receipt.duplicate;
+            (receipt, changed)
+        })
     })
     .await;
 
@@ -163,10 +167,10 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
 
 async fn persist<T: std::fmt::Debug + Send + 'static>(
     ingress: &Ingress,
-    operation: impl FnOnce(&mut EventStore, u64) -> Result<T, StorageError> + Send + 'static,
+    operation: impl FnOnce(&mut EventStore, u64) -> Result<(T, bool), StorageError> + Send + 'static,
 ) -> Result<T, Response> {
     // One SQLite writer at a time. Saturated requests get a retryable response.
-    let Ok(mut store) = ingress.store.clone().try_lock_owned() else {
+    let Ok(mut store) = ingress.backend.store.clone().try_lock_owned() else {
         return Err(failure(StatusCode::SERVICE_UNAVAILABLE, "storage_busy"));
     };
     let Ok(accepted_at) = SystemTime::now().duration_since(UNIX_EPOCH) else {
@@ -175,7 +179,15 @@ async fn persist<T: std::fmt::Debug + Send + 'static>(
             "server_clock_error",
         ));
     };
-    match task::spawn_blocking(move || operation(&mut store, accepted_at.as_secs())).await {
+    let committed = ingress.backend.committed.clone();
+    match task::spawn_blocking(move || {
+        let (value, changed) = operation(&mut store, accepted_at.as_secs())?;
+        drop(store);
+        if changed {
+            committed.send_replace(());
+        }
+        Ok(value)
+    }).await {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(StorageError::InvalidInput(_))) => {
             Err(failure(StatusCode::UNPROCESSABLE_ENTITY, "invalid_event"))

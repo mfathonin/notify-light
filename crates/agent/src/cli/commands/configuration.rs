@@ -67,7 +67,10 @@ pub(in crate::cli) fn run(
         Command::Benchmark => {
             commands::benchmark(hardware.benchmark(target.expect("prepared target"), render), lifecycle)
         }
-        Command::Agent => commands::agent(target, render, lifecycle),
+        Command::Agent => match hardware.server.zip(hardware.token_file) {
+            Some((server, token)) => commands::remote_agent(server, &token, target, render, lifecycle),
+            None => commands::agent(target, render, lifecycle),
+        },
         _ => unreachable!("not a hardware command"),
     }
 }

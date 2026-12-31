@@ -6,4 +6,5 @@ pub mod agent;
 
 pub mod progress;
 pub mod ring;
+pub mod state;
 

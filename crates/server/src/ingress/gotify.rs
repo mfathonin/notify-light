@@ -52,7 +52,7 @@ pub(super) async fn accept_message(State(ingress): State<Ingress>, request: Requ
             route.priority,
             now,
             gotify.ttl_seconds,
-        )
+        ).map(|receipt| (receipt, true))
     })
     .await;
     match result {
