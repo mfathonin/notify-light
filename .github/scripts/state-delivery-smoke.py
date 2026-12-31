@@ -17,15 +17,10 @@ def line(pipe):
     return pipe.readline().decode().strip()
 
 
-def stop(process, force=False):
+def kill(process):
     if process.poll() is None:
-        process.kill() if force else process.send_signal(signal.SIGTERM)
-        try:
-            process.wait(timeout=32 if not force else 5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
-            raise
+        process.kill()
+    process.wait(timeout=5)
 
 
 def main(server_bin, agent_bin):
@@ -93,7 +88,7 @@ token_file = "{root / (device_token + '.token')}"
             assert "tokens must be unique" in line(rejected.stderr)
             assert rejected.wait(timeout=3) != 0
         finally:
-            stop(rejected, force=True)
+            kill(rejected)
 
         server = start()
         agent = None
@@ -131,7 +126,7 @@ token_file = "{root / (device_token + '.token')}"
             ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
             assert "following" in line(agent.stdout)
             assert "70.00%" in line(agent.stdout)
-            stop(server, force=True)
+            kill(server)
             server = start()
             assert line(server.stderr).endswith(f":{port}")
             # Change the desired frame after reconnect. A needless replay of
@@ -143,9 +138,9 @@ token_file = "{root / (device_token + '.token')}"
             assert send("cleanup", 90) == 201
             assert agent.wait(timeout=6) == 0
         finally:
-            stop(server, force=True)
+            kill(server)
             if agent is not None:
-                stop(agent, force=True)
+                kill(agent)
     print("Device enrollment, role isolation, expiry, agent recovery and shutdown passed.")
 
 

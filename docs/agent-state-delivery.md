@@ -86,3 +86,7 @@ unchanged state. Only one request per device can wait at a time. A commit
 or expiry can finish the request early if it changes the effective state.
 The agent reuses its HTTP connection when available and opens the backend
 only when it needs to submit a different frame.
+
+Developers can exercise both executables without LED hardware by running
+`python3 .github/scripts/state-delivery-smoke.py <server-bin> <agent-bin>`.
+The smoke check starts temporary loopback services and uses a temporary database.

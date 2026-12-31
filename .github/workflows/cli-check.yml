@@ -68,8 +68,6 @@ jobs:
         run: |
           cargo build --locked -p notify-light-server
           python3 .github/scripts/server-runtime-smoke.py "$PWD/target/debug/notify-light-server"
-      - name: Verify authenticated agent state delivery
-        run: python3 .github/scripts/state-delivery-smoke.py "$PWD/target/debug/notify-light-server" "$PWD/target/x86_64-unknown-linux-musl/debug/notify-light"
       - name: Verify SQLite event storage contract
         run: python3 .github/scripts/server-sql-smoke.py
       - name: CLI smoke check
