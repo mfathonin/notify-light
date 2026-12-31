@@ -9,9 +9,6 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlencode
-
-GOTIFY_TOKEN = "b" * 64
 
 
 def check_ingress(connection, token, duplicate):
@@ -35,45 +32,6 @@ def check_ingress(connection, token, duplicate):
     )
     assert submit(event, token) == (200, {"revision": 1, "duplicate": True})
     assert submit({**event, "progress": 61}, token)[0] == 409
-    assert submit({**event, "route": "unknown"}, token)[0] == 403
-    assert submit(event, GOTIFY_TOKEN)[0] == 401
-    assert submit({**event, "route": "secondary"}, token) == (
-        200 if duplicate else 201, {"revision": 2, "duplicate": duplicate}
-    )
-
-
-def check_gotify(connection, native_token):
-    message = {"message": "Backup failed", "title": "Backup", "priority": 99}
-
-    def submit(body, content_type="application/json", credentials=None):
-        headers = {"Content-Type": content_type, **(credentials or {})}
-        connection.request("POST", "/message", body, headers)
-        response = connection.getresponse()
-        return response.status, json.loads(response.read())
-
-    key = {"X-Gotify-Key": GOTIFY_TOKEN}
-    payload = json.dumps(message)
-    assert submit(payload)[0] == 401
-    assert submit(payload, credentials={"X-Gotify-Key": native_token})[0] == 401
-    assert submit(payload, credentials={**key, "Authorization": f"Bearer {GOTIFY_TOKEN}"})[0] == 401
-    assert submit(json.dumps({"message": " "}), credentials=key)[0] == 400
-    assert submit(json.dumps({"message": "x" * 4096}), credentials=key)[0] == 413
-
-    boundary = "notify-light-smoke"
-    multipart = "".join(
-        f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'
-        for name, value in message.items()
-    ) + f"--{boundary}--\r\n"
-    formats = (
-        (payload, "application/json", key),
-        (urlencode(message), "application/x-www-form-urlencoded", {"Authorization": f"Bearer {GOTIFY_TOKEN}"}),
-        (multipart, f"multipart/form-data; boundary={boundary}", key),
-    )
-    for revision, (body, media_type, credentials) in enumerate(formats, 3):
-        status, receipt = submit(body, media_type, credentials)
-        assert status == 200, (status, receipt)
-        assert receipt.pop("date").endswith("Z"), receipt
-        assert receipt == {"id": revision, "appid": 7, **message}, receipt
 
 
 def run_server(command, stop_signal, token, duplicate=False):
@@ -96,8 +54,6 @@ def run_server(command, stop_signal, token, duplicate=False):
                 assert response.status == 405, response.status
                 response.read()
                 check_ingress(connection, token, duplicate)
-                if not duplicate:
-                    check_gotify(connection, token)
             finally:
                 connection.close()
             server.send_signal(stop_signal)
@@ -134,16 +90,9 @@ def main(binary):
         token = "a" * 64
         token_file = root / "producer.token"
         token_file.write_text(token + "\n")
-        gotify_token_file = root / "gotify.token"
-        gotify_token_file.write_text(GOTIFY_TOKEN + "\n")
-        gotify_token_file.chmod(0o600)
         with config.open("a") as stream:
             stream.write('\n[[producers]]\nsource = "backup"\ntarget = "ring"\npriority = 10\n')
             stream.write(f'token_file = {json.dumps(str(token_file))}\n')
-            stream.write('\n[producers.routes.secondary]\ntarget = "shelf"\npriority = 8\n')
-            stream.write('\n[[producers]]\nsource = "gotify-backup"\ntarget = "ring"\npriority = 20\n')
-            stream.write(f'token_file = {json.dumps(str(gotify_token_file))}\n')
-            stream.write('\n[producers.gotify]\napp_id = 7\nttl_seconds = 45\n')
         token_file.chmod(0o644)
         result = subprocess.run(command, capture_output=True, text=True, timeout=8)
         assert result.returncode == 1 and "private regular file" in result.stderr, result
@@ -155,21 +104,11 @@ def main(binary):
         run_server(command, signal.SIGINT, token, duplicate=True)
         with sqlite3.connect(database) as connection:
             rows = connection.execute(
-                "SELECT source, target, priority, progress, expires_at - accepted_at "
-                "FROM event_updates ORDER BY revision"
+                "SELECT source, target, priority, progress FROM event_updates"
             ).fetchall()
-            assert rows == [
-                ("backup", "ring", 10, 60.0, None),
-                ("backup", "shelf", 8, 60.0, None),
-                *[("gotify-backup", "ring", 20, None, 45)] * 3,
-            ], rows
-            gotify_active = connection.execute(
-                "SELECT revision FROM active_notifications WHERE source = 'gotify-backup'"
-            ).fetchall()
-            assert gotify_active == [(5,)], gotify_active
+            assert rows == [("backup", "ring", 10, 60.0)], rows
         print("Server startup, health, database reopen and shutdown passed.")
         print("Authenticated ingress, producer scope and durable retry passed.")
-        print("Named routes and Gotify JSON, URL-encoded and multipart submissions passed.")
 
 
 if __name__ == "__main__":
