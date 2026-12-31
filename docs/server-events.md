@@ -2,7 +2,8 @@
 
 `POST /v1/events` accepts authenticated JSON on the [loopback server](server-runtime.md).
 Configure one entry for each producer. The server assigns the source, logical
-target and priority from this entry. It rejects those fields in the request body.
+target and priority. It rejects direct overrides of those fields in the request
+body.
 
 ```toml
 [[producers]]
@@ -10,6 +11,10 @@ source = "backup"
 target = "ring"
 priority = 10
 token_file = "/absolute/private/path/backup.token"
+
+[producers.routes.secondary]
+target = "shelf"
+priority = 8
 ```
 
 Create the token file in a private directory with a fresh 32-byte random token
@@ -32,6 +37,14 @@ printf 'Authorization: Bearer %s\n' "$(cat "$state_dir/backup.token")" |
 
 Every update needs a request ID and correlation ID. Use a new request ID for
 each change and the same correlation ID for updates to the same activity.
+Omit `route` to use the producer's default target and priority. For a named
+route, add `"route":"secondary"` to the JSON. The producer can only select
+names defined in its own `routes` table. An unknown name returns HTTP 403.
+One event goes to one destination. Keep the destination and its priority stable
+for retries, and send progress and terminal updates for an activity to the
+same destination. Retry deduplication is scoped to the resolved target, so a
+configuration change that remaps a route to another target starts a new scope.
+
 Use `kind` of `progress` (requires a number from 0 through 100),
 `indeterminate`, `alert`, `complete`, `recover`, or `acknowledge`.
 The three active kinds accept optional `expires_at` as an absolute Unix
@@ -47,7 +60,6 @@ incorrect credentials return HTTP 401. The endpoint bounds JSON bodies to
 4 KiB. If the writer is busy, retry HTTP 503 with backoff and the same
 request ID and payload.
 
-The development listener uses HTTP on loopback. HTTPS for remote producers,
-dynamic routing, and agent enrollment and delivery are later steps. This
-endpoint stores events today. Kiwi will be able to receive their resulting
-state after the agent transport is implemented.
+The development listener uses HTTP on loopback. HTTPS for remote producers and
+agent enrollment and delivery are later steps. See
+[Gotify-compatible submission](server-gotify.md) for one-shot messages.
