@@ -176,6 +176,42 @@ impl EventStore {
         Ok(Receipt { revision, duplicate })
     }
 
+    /// Accept a one-shot alert from an adapter with no caller-supplied request ID.
+    /// Refresh the adapter's current alert instead of accumulating active alerts.
+    pub fn accept_transient_alert(
+        &mut self,
+        source: &str,
+        target: &str,
+        priority: i32,
+        accepted_at: u64,
+        ttl_seconds: u64,
+    ) -> Result<(u64, String), StorageError> {
+        let sql_time = update::sqlite_time("accepted_at", accepted_at)?;
+        let expires_at = accepted_at
+            .checked_add(ttl_seconds)
+            .ok_or(StorageError::InvalidInput("expires_at"))?;
+        let (request_id, date): (String, String) = self.connection.query_row(
+            "SELECT lower(hex(randomblob(16))), strftime('%Y-%m-%dT%H:%M:%SZ', ?1, 'unixepoch')",
+            [sql_time],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        let receipt = self.accept(
+            EventUpdate {
+                source,
+                target,
+                request_id: &request_id,
+                correlation: "gotify-alert",
+                kind: UpdateKind::Active {
+                    state: ActiveState::Alert,
+                    priority,
+                    expires_at: Some(expires_at),
+                },
+            },
+            accepted_at,
+        )?;
+        Ok((receipt.revision, date))
+    }
+
     /// Read the current eligible records. Never truncate silently because doing
     /// so could hide a higher-priority alert. No writes or timers are involved.
     pub fn active_snapshot(&self, target: &str, now: u64) -> Result<Vec<ActiveNotification>, StorageError> {

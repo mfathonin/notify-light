@@ -1,3 +1,5 @@
+mod gotify;
+
 use axum::{
     extract::{DefaultBodyLimit, FromRequest, Request, State},
     http::{header, StatusCode},
@@ -28,6 +30,7 @@ struct Ingress {
 pub(super) fn router(store: EventStore, producers: Vec<Producer>) -> Router {
     Router::new()
         .route("/v1/events", post(accept_event))
+        .route("/message", post(gotify::accept_message))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(Ingress {
             producers: producers.into(),
@@ -54,6 +57,7 @@ struct Event {
     kind: EventKind,
     progress: Option<f64>,
     expires_at: Option<u64>,
+    route: Option<String>,
 }
 
 impl Event {
@@ -111,20 +115,16 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
         Ok(Err(error)) => return failure(error.status(), "invalid_event_body"),
         Err(_) => return failure(StatusCode::REQUEST_TIMEOUT, "body_timeout"),
     };
-    let Some(kind) = event.update_kind(producer.priority) else {
+    let Some(route) = producer.route(event.route.as_deref()) else {
+        return failure(StatusCode::FORBIDDEN, "route_not_allowed");
+    };
+    let Some(kind) = event.update_kind(route.priority) else {
         return failure(StatusCode::UNPROCESSABLE_ENTITY, "invalid_event");
     };
 
-    // One SQLite writer at a time. Saturated requests retry with the same request ID.
-    let Ok(mut store) = ingress.store.clone().try_lock_owned() else {
-        return failure(StatusCode::SERVICE_UNAVAILABLE, "storage_busy");
-    };
     let source = producer.source.clone();
-    let target = producer.target.clone();
-    let Ok(accepted_at) = SystemTime::now().duration_since(UNIX_EPOCH) else {
-        return failure(StatusCode::INTERNAL_SERVER_ERROR, "server_clock_error");
-    };
-    let result = task::spawn_blocking(move || {
+    let target = route.target.clone();
+    let result = persist(&ingress, move |store, accepted_at| {
         store.accept(
             EventUpdate {
                 source: &source,
@@ -133,16 +133,16 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
                 correlation: &event.correlation,
                 kind,
             },
-            accepted_at.as_secs(),
+            accepted_at,
         )
     })
     .await;
 
     match result {
-        Ok(Ok(Receipt {
+        Ok(Receipt {
             revision,
             duplicate,
-        })) => {
+        }) => {
             let status = if duplicate {
                 StatusCode::OK
             } else {
@@ -157,16 +157,38 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
             )
                 .into_response()
         }
+        Err(error) => error,
+    }
+}
+
+async fn persist<T: std::fmt::Debug + Send + 'static>(
+    ingress: &Ingress,
+    operation: impl FnOnce(&mut EventStore, u64) -> Result<T, StorageError> + Send + 'static,
+) -> Result<T, Response> {
+    // One SQLite writer at a time. Saturated requests get a retryable response.
+    let Ok(mut store) = ingress.store.clone().try_lock_owned() else {
+        return Err(failure(StatusCode::SERVICE_UNAVAILABLE, "storage_busy"));
+    };
+    let Ok(accepted_at) = SystemTime::now().duration_since(UNIX_EPOCH) else {
+        return Err(failure(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "server_clock_error",
+        ));
+    };
+    match task::spawn_blocking(move || operation(&mut store, accepted_at.as_secs())).await {
+        Ok(Ok(value)) => Ok(value),
         Ok(Err(StorageError::InvalidInput(_))) => {
-            failure(StatusCode::UNPROCESSABLE_ENTITY, "invalid_event")
+            Err(failure(StatusCode::UNPROCESSABLE_ENTITY, "invalid_event"))
         }
         Ok(Err(StorageError::ConflictingRequest)) => {
-            failure(StatusCode::CONFLICT, "request_conflict")
+            Err(failure(StatusCode::CONFLICT, "request_conflict"))
         }
-        Ok(Err(StorageError::SnapshotLimit)) => failure(StatusCode::CONFLICT, "target_capacity"),
+        Ok(Err(StorageError::SnapshotLimit)) => {
+            Err(failure(StatusCode::CONFLICT, "target_capacity"))
+        }
         other => {
             eprintln!("notify-light-server: event storage failed: {other:?}");
-            failure(StatusCode::INTERNAL_SERVER_ERROR, "storage_error")
+            Err(failure(StatusCode::INTERNAL_SERVER_ERROR, "storage_error"))
         }
     }
 }
