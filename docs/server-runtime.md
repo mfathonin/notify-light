@@ -4,6 +4,8 @@ During v0.2 development, the server runs as a separate executable from the
 agent so its HTTP and SQLite dependencies stay outside the agent build.
 Axum handles HTTP routing with Tokio’s single-thread runtime and Unix
 signal handling. CI verifies the executable on Linux.
+For a no-Cargo server preview on a Docker host, see
+[server container preview](server-container.md).
 Include the root and server crate third-party notices, including
 `crates/server/HTTP_THIRD_PARTY_LICENSES.txt`, when packaging the server.
 
