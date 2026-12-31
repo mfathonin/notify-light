@@ -7,9 +7,10 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
 notify-light-core = { path = "../core" }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 serde.workspace = true
+subtle = { version = "2.6", default-features = false }
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"] }
 toml.workspace = true

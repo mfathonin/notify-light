@@ -7,30 +7,36 @@ use tokio::{
     sync::oneshot,
 };
 
-use crate::config::Config;
+use crate::{config::Config, ingress, producers};
 
 pub(super) async fn run(config: Config) -> Result<(), Box<dyn Error>> {
+    let producers = producers::load(config.producers)?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let listener = TcpListener::bind(config.listen)
         .await
         .map_err(|error| format!("cannot bind {}: {error}", config.listen))?;
     // Complete initialization before accepting HTTP requests.
-    let _store = EventStore::open(&config.database)
+    let store = EventStore::open(&config.database)
         .map_err(|error| format!("cannot open database {:?}: {error}", config.database))?;
-    let app = Router::new().route(
-        "/healthz",
-        get(|| async {
-            (
-                [
-                    (header::CONTENT_TYPE, "application/json"),
-                    (header::CACHE_CONTROL, "no-store"),
-                ],
-                r#"{"status":"ok"}"#,
-            )
-        }),
+    let app = Router::new()
+        .route(
+            "/healthz",
+            get(|| async {
+                (
+                    [
+                        (header::CONTENT_TYPE, "application/json"),
+                        (header::CACHE_CONTROL, "no-store"),
+                    ],
+                    r#"{"status":"ok"}"#,
+                )
+            }),
+        )
+        .merge(ingress::router(store, producers));
+    eprintln!(
+        "notify-light-server listening on {}",
+        listener.local_addr()?
     );
-    eprintln!("notify-light-server listening on {}", listener.local_addr()?);
 
     let (shutdown, stop) = oneshot::channel();
     let server = axum::serve(listener, app)

@@ -26,7 +26,8 @@ curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 Expect HTTP 200 and `{"status":"ok"}` once the server has successfully
 opened and initialized the database. This endpoint reports process health
 after startup. It does not run a database query per request or check any
-agents or hardware. Event submission and authentication are follow-up work.
+agents or hardware. See [native event ingress](server-events.md) for
+authenticated local event submission.
 
 Use an explicit loopback IP and port. Port 0 requests a free port and the
 assigned address is printed on startup. The database path must be absolute,

@@ -1,4 +1,4 @@
-"""Exercise startup, loopback health, database reopen and process shutdown."""
+"""Exercise loopback startup, authenticated ingress and process shutdown."""
 
 import http.client
 import json
@@ -11,7 +11,30 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
-def run_server(command, stop_signal):
+def check_ingress(connection, token, duplicate):
+    event = {"request_id": "backup-1-update-1", "correlation": "backup-1",
+             "kind": "progress", "progress": 60}
+
+    def submit(body, credential):
+        headers = {"Content-Type": "application/json"}
+        if credential is not None:
+            headers["Authorization"] = f"Bearer {credential}"
+        connection.request("POST", "/v1/events", json.dumps(body), headers)
+        response = connection.getresponse()
+        return response.status, json.loads(response.read())
+
+    assert submit(event, None)[0] == 401
+    assert submit(event, "f" * 64)[0] == 401
+    assert submit({**event, "target": "other"}, token)[0] == 422
+    assert submit({**event, "correlation": "x" * 4096}, token)[0] == 413
+    assert submit(event, token) == (
+        200 if duplicate else 201, {"revision": 1, "duplicate": duplicate}
+    )
+    assert submit(event, token) == (200, {"revision": 1, "duplicate": True})
+    assert submit({**event, "progress": 61}, token)[0] == 409
+
+
+def run_server(command, stop_signal, token, duplicate=False):
     with subprocess.Popen(command, stderr=subprocess.PIPE, text=True) as server:
         try:
             assert select.select([server.stderr], [], [], 8)[0], "server did not start"
@@ -30,6 +53,7 @@ def run_server(command, stop_signal):
                 response = connection.getresponse()
                 assert response.status == 405, response.status
                 response.read()
+                check_ingress(connection, token, duplicate)
             finally:
                 connection.close()
             server.send_signal(stop_signal)
@@ -63,10 +87,28 @@ def main(binary):
         assert "listening on" not in result.stderr
 
         write_config("127.0.0.1:0")
-        run_server(command, signal.SIGTERM)
+        token = "a" * 64
+        token_file = root / "producer.token"
+        token_file.write_text(token + "\n")
+        with config.open("a") as stream:
+            stream.write('\n[[producers]]\nsource = "backup"\ntarget = "ring"\npriority = 10\n')
+            stream.write(f'token_file = {json.dumps(str(token_file))}\n')
+        token_file.chmod(0o644)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=8)
+        assert result.returncode == 1 and "private regular file" in result.stderr, result
+        assert not database.exists()
+        token_file.chmod(0o600)
+
+        run_server(command, signal.SIGTERM, token)
         assert database.is_file()
-        run_server(command, signal.SIGINT)
+        run_server(command, signal.SIGINT, token, duplicate=True)
+        with sqlite3.connect(database) as connection:
+            rows = connection.execute(
+                "SELECT source, target, priority, progress FROM event_updates"
+            ).fetchall()
+            assert rows == [("backup", "ring", 10, 60.0)], rows
         print("Server startup, health, database reopen and shutdown passed.")
+        print("Authenticated ingress, producer scope and durable retry passed.")
 
 
 if __name__ == "__main__":

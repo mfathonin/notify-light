@@ -1,4 +1,6 @@
 mod config;
+mod ingress;
+mod producers;
 mod runtime;
 
 use std::{env, path::PathBuf, process::ExitCode};
@@ -10,7 +12,11 @@ async fn main() -> ExitCode {
     let mut args = env::args_os().skip(1);
     let first = args.next();
     let second = args.next();
-    let path = match (first.as_deref().and_then(|arg| arg.to_str()), second, args.next()) {
+    let path = match (
+        first.as_deref().and_then(|arg| arg.to_str()),
+        second,
+        args.next(),
+    ) {
         (Some("-h" | "--help"), None, None) => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;
