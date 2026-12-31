@@ -29,7 +29,7 @@ development steps, not separate published releases.
 3. [Server configuration, HTTP service and health endpoint](server-runtime.md),
    followed by [authenticated native event ingress](server-events.md).
 4. Routing configuration and Gotify-compatible message submission.
-5. Agent enrollment, authenticated state delivery and reconnect/recovery;
+5. [Agent enrollment, authenticated state delivery and reconnect/recovery](agent-state-delivery.md);
    keep LED frame rendering and lifecycle control local.
 6. Docker image/Compose usage, persistent volumes, delivery and upgrade
    documentation, end-to-end acceptance and release readiness review.

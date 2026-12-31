@@ -18,6 +18,8 @@ pub(super) struct Config {
     pub(super) database: PathBuf,
     #[serde(default)]
     pub(super) producers: Vec<ProducerConfig>,
+    #[serde(default)]
+    pub(super) devices: Vec<crate::state_delivery::DeviceConfig>,
 }
 
 impl Config {

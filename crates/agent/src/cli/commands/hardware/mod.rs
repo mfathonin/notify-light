@@ -1,5 +1,6 @@
 mod cancel;
 mod agent;
+mod remote;
 
 use crate::{
     backend::{
@@ -16,6 +17,7 @@ use notify_light_core::{
 use std::{
     io::{self, IsTerminal, Write},
     net::SocketAddr,
+    path::Path,
     process::ExitCode,
     thread,
     time::{Duration, Instant},
@@ -129,6 +131,12 @@ pub(in crate::cli) fn agent(target: Option<Target>, render: Rendering, lifecycle
         None => cancel::install().and_then(|_| agent::run(None, render)),
     };
     finish(result)
+}
+
+pub(in crate::cli) fn remote_agent(
+    server: SocketAddr, token: &Path, target: Option<Target>, render: Rendering, lifecycle: Lifecycle,
+) -> ExitCode {
+    finish(cancel::install().and_then(|_| remote::run(server, token, target, render, lifecycle)))
 }
 
 fn test_frame(led: usize, brightness: u8) -> [Rgb; LED_COUNT] {

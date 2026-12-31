@@ -1,15 +1,8 @@
 use axum::http::{header, HeaderMap};
+use notify_light_core::state::{read_token, TOKEN_LENGTH};
 use serde::Deserialize;
-use std::{
-    error::Error,
-    fs::{self, File},
-    io::Read,
-    os::unix::fs::PermissionsExt,
-    path::{Path, PathBuf},
-};
+use std::{error::Error, path::PathBuf};
 use subtle::ConstantTimeEq;
-
-const TOKEN_LENGTH: usize = 64;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -62,34 +55,28 @@ pub(super) fn load(configs: Vec<ProducerConfig>) -> Result<Vec<Producer>, Box<dy
     Ok(producers)
 }
 
-fn read_token(path: &Path) -> Result<[u8; TOKEN_LENGTH], Box<dyn Error>> {
-    if !path.is_absolute() {
-        return Err("token path must be absolute".into());
-    }
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file() || metadata.permissions().mode() & 0o077 != 0 {
-        return Err("token must be a private regular file (mode 0600 or 0400)".into());
-    }
-    let mut bytes = Vec::new();
-    File::open(path)?
-        .take((TOKEN_LENGTH + 2) as u64)
-        .read_to_end(&mut bytes)?;
-    let token = bytes.strip_suffix(b"\n").unwrap_or(&bytes);
-    if !token
-        .iter()
-        .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
-        return Err("token must be 64 lowercase hexadecimal characters".into());
-    }
-    token
-        .try_into()
-        .map_err(|_| "token must be 64 lowercase hexadecimal characters".into())
-}
-
 pub(super) fn authenticate<'a>(
     producers: &'a [Producer],
     headers: &HeaderMap,
 ) -> Option<&'a Producer> {
+    let token = bearer_token(headers)?;
+    let mut matched = None;
+    // Compare every token, independent of where the matching producer appears.
+    for producer in producers {
+        if producer.matches(token) {
+            matched = Some(producer);
+        }
+    }
+    matched
+}
+
+impl Producer {
+    pub(super) fn matches(&self, token: &[u8; TOKEN_LENGTH]) -> bool {
+        bool::from(self.token.ct_eq(token))
+    }
+}
+
+pub(super) fn bearer_token(headers: &HeaderMap) -> Option<&[u8; TOKEN_LENGTH]> {
     let mut values = headers.get_all(header::AUTHORIZATION).iter();
     let value = values.next()?.to_str().ok()?;
     if values.next().is_some() {
@@ -100,12 +87,5 @@ pub(super) fn authenticate<'a>(
     if !scheme.eq_ignore_ascii_case("bearer") {
         return None;
     }
-    let mut matched = None;
-    // Compare every token, independent of where the matching producer appears.
-    for producer in producers {
-        if bool::from(producer.token.ct_eq(token)) {
-            matched = Some(producer);
-        }
-    }
-    matched
+    Some(token)
 }

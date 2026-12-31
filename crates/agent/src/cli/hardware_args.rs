@@ -3,7 +3,7 @@ use notify_light_core::{
     config::{Config, Device, Rendering},
     ring::{Direction, RingStyle, LED_COUNT},
 };
-use std::{ffi::OsString, net::SocketAddr};
+use std::{ffi::OsString, net::SocketAddr, path::PathBuf};
 
 pub struct TestOptions {
     pub target: Target,
@@ -25,6 +25,8 @@ pub struct BenchmarkOptions {
 pub struct HardwareArgs {
     pub apply: bool,
     pub target_id: Option<String>,
+    pub server: Option<SocketAddr>,
+    pub token_file: Option<PathBuf>,
     endpoint: Option<SocketAddr>,
     device: Option<u32>,
     zone: Option<u32>,
@@ -70,6 +72,23 @@ impl HardwareArgs {
                 }
                 set(&mut self.target_id, id)?;
             }
+            "--server" => {
+                let address: SocketAddr = value(input)?;
+                if !address.ip().is_loopback() || address.port() == 0 {
+                    return Err("--server requires a loopback IP and nonzero port");
+                }
+                set(&mut self.server, address)?;
+            }
+            "--token-file" => {
+                let path = input
+                    .next()
+                    .map(PathBuf::from)
+                    .ok_or("missing token file path")?;
+                if !path.is_absolute() {
+                    return Err("--token-file requires an absolute path");
+                }
+                set(&mut self.token_file, path)?;
+            }
             "--endpoint" => {
                 let addr: SocketAddr = value(input)?;
                 if !addr.ip().is_loopback() || addr.port() == 0 {
@@ -90,6 +109,8 @@ impl HardwareArgs {
 
     pub fn used(&self) -> bool {
         self.target_id.is_some()
+            || self.server.is_some()
+            || self.token_file.is_some()
             || self.apply
             || self.endpoint.is_some()
             || self.device.is_some()
@@ -107,6 +128,12 @@ impl HardwareArgs {
 
     pub fn validate(&self, command: super::Command, json: bool) -> Result<(), &'static str> {
         use super::Command::*;
+        if command != Agent && (self.server.is_some() || self.token_file.is_some()) {
+            return Err("--server and --token-file require agent");
+        }
+        if self.server.is_some() != self.token_file.is_some() {
+            return Err("remote agent mode requires both --server and --token-file");
+        }
         match command {
             Preview => {
                 if self.test_flags() || self.benchmark_flags() {

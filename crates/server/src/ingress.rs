@@ -8,30 +8,31 @@ use axum::{
 use notify_light_core::progress::Progress;
 use notify_light_server::{
     arbitration::ActiveState,
-    storage::{EventStore, EventUpdate, Receipt, StorageError, UpdateKind},
+    storage::{EventUpdate, Receipt, StorageError, UpdateKind},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tokio::{sync::Mutex, task, time::timeout};
+use tokio::{task, time::timeout};
 
 use crate::producers::{authenticate, Producer};
+use crate::runtime::EventBackend;
 
 #[derive(Clone)]
 struct Ingress {
     producers: Arc<[Producer]>,
-    store: Arc<Mutex<EventStore>>,
+    backend: EventBackend,
 }
 
-pub(super) fn router(store: EventStore, producers: Vec<Producer>) -> Router {
+pub(super) fn router(backend: EventBackend, producers: Vec<Producer>) -> Router {
     Router::new()
         .route("/v1/events", post(accept_event))
         .layer(DefaultBodyLimit::max(4096))
         .with_state(Ingress {
             producers: producers.into(),
-            store: Arc::new(Mutex::new(store)),
+            backend,
         })
 }
 
@@ -116,7 +117,7 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
     };
 
     // One SQLite writer at a time. Saturated requests retry with the same request ID.
-    let Ok(mut store) = ingress.store.clone().try_lock_owned() else {
+    let Ok(mut store) = ingress.backend.store.clone().try_lock_owned() else {
         return failure(StatusCode::SERVICE_UNAVAILABLE, "storage_busy");
     };
     let source = producer.source.clone();
@@ -124,8 +125,9 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
     let Ok(accepted_at) = SystemTime::now().duration_since(UNIX_EPOCH) else {
         return failure(StatusCode::INTERNAL_SERVER_ERROR, "server_clock_error");
     };
+    let committed = ingress.backend.committed.clone();
     let result = task::spawn_blocking(move || {
-        store.accept(
+        let receipt = store.accept(
             EventUpdate {
                 source: &source,
                 target: &target,
@@ -134,7 +136,13 @@ async fn accept_event(State(ingress): State<Ingress>, request: Request) -> Respo
                 kind,
             },
             accepted_at.as_secs(),
-        )
+        )?;
+        // Publish from the worker so disconnecting after commit cannot hide an update.
+        drop(store);
+        if !receipt.duplicate {
+            committed.send_replace(());
+        }
+        Ok(receipt)
     })
     .await;
 

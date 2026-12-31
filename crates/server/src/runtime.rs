@@ -1,16 +1,23 @@
 use axum::{http::header, routing::get, Router};
 use notify_light_server::storage::EventStore;
-use std::{error::Error, future::IntoFuture, time::Duration};
+use std::{error::Error, future::IntoFuture, sync::Arc, time::Duration};
 use tokio::{
     net::TcpListener,
     signal::unix::{signal, SignalKind},
-    sync::oneshot,
+    sync::{oneshot, watch, Mutex},
 };
 
-use crate::{config::Config, ingress, producers};
+use crate::{config::Config, ingress, producers, state_delivery};
+
+#[derive(Clone)]
+pub(super) struct EventBackend {
+    pub(super) store: Arc<Mutex<EventStore>>,
+    pub(super) committed: watch::Sender<()>,
+}
 
 pub(super) async fn run(config: Config) -> Result<(), Box<dyn Error>> {
     let producers = producers::load(config.producers)?;
+    let devices = state_delivery::enroll(config.devices, &producers)?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     let mut terminate = signal(SignalKind::terminate())?;
     let listener = TcpListener::bind(config.listen)
@@ -19,6 +26,10 @@ pub(super) async fn run(config: Config) -> Result<(), Box<dyn Error>> {
     // Complete initialization before accepting HTTP requests.
     let store = EventStore::open(&config.database)
         .map_err(|error| format!("cannot open database {:?}: {error}", config.database))?;
+    let backend = EventBackend {
+        store: Arc::new(Mutex::new(store)),
+        committed: watch::channel(()).0,
+    };
     let app = Router::new()
         .route(
             "/healthz",
@@ -32,7 +43,8 @@ pub(super) async fn run(config: Config) -> Result<(), Box<dyn Error>> {
                 )
             }),
         )
-        .merge(ingress::router(store, producers));
+        .merge(ingress::router(backend.clone(), producers))
+        .merge(state_delivery::router(backend, devices));
     eprintln!(
         "notify-light-server listening on {}",
         listener.local_addr()?

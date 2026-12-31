@@ -2,6 +2,7 @@ mod config;
 mod ingress;
 mod producers;
 mod runtime;
+mod state_delivery;
 
 use std::{env, path::PathBuf, process::ExitCode};
 
