@@ -7,7 +7,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "multipart", "tokio"] }
 notify-light-core = { path = "../core" }
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 serde.workspace = true
