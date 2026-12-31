@@ -1,6 +1,7 @@
 //! Hardware-independent rendering for the initial reference ring.
 
 pub use crate::progress::Progress;
+use crate::state::DesiredState;
 
 pub const LED_COUNT: usize = 15;
 pub const START_OFFSET: usize = 1;
@@ -100,6 +101,29 @@ impl RingState {
             Self::Idle => [style.idle; LED_COUNT],
             Self::Progress(progress, direction) => progress_frame(progress, direction, style),
         }
+    }
+}
+
+impl DesiredState {
+    /// Render the current server state as a single reference-ring frame.
+    pub fn render(self, direction: Direction, style: RingStyle) -> Option<[Rgb; LED_COUNT]> {
+        Some(match self {
+            Self::Idle => RingState::Idle.render(style),
+            Self::Progress { percent } => {
+                RingState::Progress(Progress::from_percent(percent)?, direction).render(style)
+            }
+            Self::Indeterminate => std::array::from_fn(|index| {
+                if index % 2 == 0 {
+                    style.active
+                } else {
+                    style.dimmed_idle()
+                }
+            }),
+            Self::Alert => {
+                let scale = |value: u8| (f64::from(value) * style.base_brightness).round() as u8;
+                [Rgb(scale(0xff), scale(0xa0), 0); LED_COUNT]
+            }
+        })
     }
 }
 

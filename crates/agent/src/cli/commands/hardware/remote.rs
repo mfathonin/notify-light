@@ -5,7 +5,7 @@ use crate::backend::{
 };
 use notify_light_core::{
     config::{Lifecycle, Rendering},
-    ring::{Progress, Rgb, RingState, LED_COUNT},
+    ring::{Rgb, RingState, LED_COUNT},
     state::{read_token, DesiredState},
 };
 use std::{net::SocketAddr, path::Path, time::Duration};
@@ -51,35 +51,6 @@ impl Client {
     }
 }
 
-fn frame(state: DesiredState, render: Rendering) -> Result<(&'static str, [Rgb; LED_COUNT])> {
-    let style = render.style;
-    match state {
-        DesiredState::Idle => Ok(("idle", RingState::Idle.render(style))),
-        DesiredState::Progress { percent } => {
-            let progress = Progress::from_percent(percent).ok_or("invalid progress percentage")?;
-            Ok((
-                "progress",
-                RingState::Progress(progress, render.direction).render(style),
-            ))
-        }
-        DesiredState::Indeterminate => Ok((
-            "indeterminate",
-            std::array::from_fn(|index| {
-                if index % 2 == 0 {
-                    style.active
-                } else {
-                    style.dimmed_idle()
-                }
-            }),
-        )),
-        DesiredState::Alert => {
-            let scale = |value: u8| (f64::from(value) * style.base_brightness).round() as u8;
-            let amber = Rgb(scale(0xff), scale(0xa0), 0);
-            Ok(("alert", [amber; LED_COUNT]))
-        }
-    }
-}
-
 fn write(target: &Target, lifecycle: Lifecycle, frame: &[Rgb; LED_COUNT]) -> Result<()> {
     let lease = SessionLease::acquire(target.endpoint, lifecycle, true)?;
     connect(target)?.write(frame)?;
@@ -122,7 +93,9 @@ pub(super) fn run(
         }
         match response {
             Ok(Some(state)) => {
-                let (label, next_frame) = frame(state, render)?;
+                let next_frame = state
+                    .render(render.direction, render.style)
+                    .ok_or("invalid progress percentage")?;
                 if previous_frame != Some(next_frame) {
                     if let Some(target) = &target {
                         write(target, lifecycle, &next_frame)?;
@@ -134,7 +107,9 @@ pub(super) fn run(
                         DesiredState::Progress { percent } => {
                             println!("Agent · progress {percent:.2}%")
                         }
-                        _ => println!("Agent · {label}"),
+                        DesiredState::Idle => println!("Agent · idle"),
+                        DesiredState::Indeterminate => println!("Agent · indeterminate"),
+                        DesiredState::Alert => println!("Agent · alert"),
                     }
                     previous_state = Some(state);
                 }
