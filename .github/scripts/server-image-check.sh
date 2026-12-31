@@ -29,8 +29,8 @@ import sys
 with open(sys.argv[1]) as handle:
     assert json.load(handle) == {"status": "ok"}
 PY
-docker stop --time 8 notify-light-image-check
-test -f "$root/state/events.sqlite"
+docker stop --timeout 8 notify-light-image-check
+sudo test -f "$root/state/events.sqlite"
 docker start notify-light-image-check
 for attempt in $(seq 1 40); do
   if curl --silent --show-error --fail --max-time 1 http://127.0.0.1:18082/healthz > /dev/null; then
@@ -39,3 +39,4 @@ for attempt in $(seq 1 40); do
   sleep 0.25
 done
 docker inspect --format '{{.State.Running}} {{.Config.User}}' notify-light-image-check | grep -Fx 'true 10001:10001'
+curl --silent --show-error --fail --max-time 1 http://127.0.0.1:18082/healthz > /dev/null
