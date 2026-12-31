@@ -6,4 +6,11 @@ Install versioned executables in `/opt/notify-light/versions/<version>/notify-li
 
 Reuse the existing PR build for one compressed preview artifact with a three-day retention period. Keep the executable smoke checks bounded and unchanged for routine feature development. Update a single comment on same-repository PRs, with read-only build permissions and isolated comment-writing jobs; fork previews are linked in the workflow summary. Explicit same-repository PR installs and offline stable rollback enter v0.1; broader preview channels and formal tests remain deferred. Use the same executable links, immutable preview directories with PR/build/run identity, an embedded preview version, and a separate last-stable pointer. Preview authentication and validation do not weaken signed installation. The public project distribution namespace is `https://projects.nararya.id/notify-light/`, with GitHub Releases as the binary source; domain deployment is separate.
 
+For v0.2 server acceptance, server-affecting PRs also build and verify a
+Linux AMD64 container image. An explicitly dispatched workflow can retain
+one additional compressed image preview for three days, allowing the
+maintainer to test on a Docker host without Cargo. This manual exception to
+the original one-artifact budget incurs additional CI time. It does not
+publish to a registry or alter the agent installer archive.
+
 The public namespace implementation is refined by [ADR 0005: Unified public distribution](0005-public-distribution.md).

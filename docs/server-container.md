@@ -8,9 +8,10 @@ to loopback inside the container.
 
 ## Download the preview
 
-Each server-image CI run saves one image artifact for three days. GitHub
-sign-in and `gh` are required to download it. Select the successful run
-for the exact PR revision, then on the Docker host:
+An explicitly dispatched server-image workflow saves one image artifact
+for three days. The workflow must first exist on the default branch.
+GitHub sign-in and `gh` are required to download it. Select the successful
+dispatched run for the reviewed revision, then on the Docker host:
 
 ```sh
 gh run download RUN_ID --repo mfathonin/notify-light \
