@@ -27,7 +27,7 @@ development steps, not separate published releases.
    The [storage contract and Rust adapter](adr/0007-sqlite-event-storage.md)
    provide durable acceptance and active snapshots.
 3. [Server configuration, HTTP service and health endpoint](server-runtime.md),
-   followed by authenticated native event ingress.
+   followed by [authenticated native event ingress](server-events.md).
 4. Routing configuration and Gotify-compatible message submission.
 5. Agent enrollment, authenticated state delivery and reconnect/recovery;
    keep LED frame rendering and lifecycle control local.
