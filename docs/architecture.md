@@ -22,7 +22,7 @@ Gotify-compatible ingress / native API / Gotify subscriber
 
 Events distinguish determinate progress, unknown progress, persistent alerts, completion, recovery and expiry. Use actual source progress, correlation IDs, deduplication and priorities. Standard Gotify messages do not inherently provide lifecycle; advanced structured metadata is optional. Only claim submission compatibility after it is tested.
 
-Per-device color calibration is a planned local rendering stage, independent of logical presets, UI theme and layout geometry. Apply correction once before backend output; direct raw prototype colors are not corrected twice. Native effects follow backend capabilities; preserve a mode that needs no idle frame updates. See DESIGN.md for the planned interaction model.
+An optional per-device output correction runs on software-rendered RGB frames immediately before OpenRGB output. It defaults to identity and is independent of logical presets, UI theme and layout geometry. Its shared color operation can be reused by future backends, but WLED is not yet implemented. The broader per-device calibration model remains planned; corrections must be applied once before backend output. Native effects follow backend capabilities; preserve a mode that needs no idle frame updates. See DESIGN.md for the planned interaction model.
 
 ## Server event arbitration (v0.2 development)
 

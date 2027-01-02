@@ -203,6 +203,12 @@ impl HardwareArgs {
             device: controller,
             zone,
             serial,
+            // Hardware overrides may point to a different device, zone or server.
+            color_correction: if self.endpoint.is_none() && self.device.is_none() && self.zone.is_none() {
+                device.map(|d| d.color_correction).unwrap_or_default()
+            } else {
+                Default::default()
+            },
         })
     }
 

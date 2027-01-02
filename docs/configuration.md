@@ -156,7 +156,36 @@ The endpoint must be a numeric loopback socket address with nonzero port.
 The reference layout supports exactly 15 LEDs and offsets 0–14. Colors are
 raw RGB hex strings; brightness and boundary opacity are percentages 0–100.
 FPS is 1–30. Reverse direction mirrors the offset around LED 0. Generic
-layouts and color calibration remain later milestones.
+layouts and comprehensive color calibration remain later milestones.
+
+## Per-device output correction
+
+An optional `color_correction` on a logical device changes software-rendered
+RGB values immediately before they are sent to hardware. It defaults to `none`;
+existing configurations retain their behavior. `sixbit` clears the lowest two
+bits of each RGB channel, yielding values in multiples of four. For example,
+`#B7972D` is sent as `#B4942C`. Very dim values from 1 to 3 become zero.
+
+```toml
+[devices.default]
+# Keep the existing backend, layout, preset, controller and zone fields here.
+color_correction = "sixbit"
+```
+
+This opt-in can work around color bleed reported on some MSI JRAINBOW2 headers;
+see [OpenRGB issue 2836](https://gitlab.com/CalcProgrammer1/OpenRGB/-/issues/2836)
+and [upstream merge request 3914](https://gitlab.com/CalcProgrammer1/OpenRGB/-/merge_requests/3914).
+Verify the result on your own hardware. Disable it by removing the field or
+setting it to `none`. It changes only frames sent by notify-light; other
+OpenRGB clients and hardware-native effects are unaffected. Offline previews
+show the uncorrected logical frame.
+
+The correction belongs to the selected logical device. Explicit `--endpoint`,
+`--device`, or `--zone` overrides bypass it because they may select different
+hardware; select a configured device via `--target` to use its correction.
+OpenRGB is currently the only implemented backend. The correction function is
+transport-independent for reuse in future WLED software-frame output, but WLED
+and its native-effect behavior are not implemented or verified.
 
 ## Completion effect
 

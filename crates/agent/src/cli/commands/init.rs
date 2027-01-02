@@ -77,6 +77,7 @@ fn choose(config: &mut Config) -> Result<()> {
         device: Selector::Name(dev.name.clone()),
         serial: serial.clone(),
         zone: Selector::Name(zone.name.clone()),
+        color_correction: Default::default(),
     };
     // Reject ambiguous identities even when the user selected an index.
     client.identify(&target)?;
@@ -100,6 +101,7 @@ fn choose(config: &mut Config) -> Result<()> {
             controller: dev.name.clone(),
             serial,
             zone: zone.name.clone(),
+            color_correction: Default::default(),
         },
     );
     config.defaults.target = Some(DEFAULT_DEVICE_ID.into());

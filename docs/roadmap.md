@@ -16,6 +16,9 @@ Milestones describe development scope; consult release notes for shipped functio
 
 Initial versions are experimental; do not claim stable hardware behavior. Avoid nightly builds and broad build matrices at first. Release approvals and manual hardware testing remain separate. Include developer-readable design rules from day one.
 
+An opt-in per-device six-bit output correction is available for affected LED
+controllers; it does not implement the broader v0.3 calibration model or WLED.
+
 ## v0.2 implementation sequence
 
 Deliver the server milestone through focused reviewable changes; these are

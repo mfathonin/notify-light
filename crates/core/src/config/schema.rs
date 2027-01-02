@@ -1,4 +1,5 @@
 //! Declarative configuration for the reference-ring prototype.
+use crate::color::ColorCorrection;
 use crate::ring::{
     CompletionStyle, Direction, Rgb, RingStyle, COMPLETION, DEFAULT_COMPLETION_MS,
     DEFAULT_COMPLETION_REPETITIONS, LED_COUNT,
@@ -152,6 +153,8 @@ pub struct Device {
     pub controller: String,
     pub serial: Option<String>,
     pub zone: String,
+    #[serde(default, skip_serializing_if = "ColorCorrection::is_default")]
+    pub color_correction: ColorCorrection,
 }
 
 #[derive(Clone, Copy)]

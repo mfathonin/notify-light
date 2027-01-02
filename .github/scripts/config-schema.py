@@ -8,6 +8,7 @@ import re
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = (ROOT / "crates/core/src/config/schema.rs").read_text()
 RING = (ROOT / "crates/core/src/ring.rs").read_text()
+COLOR = (ROOT / "crates/core/src/color.rs").read_text()
 LOADER = (ROOT / "crates/core/src/config/load.rs").read_text()
 DEST = ROOT / "schemas/v1"
 
@@ -128,6 +129,7 @@ def schemas():
         "controller": string("Exact controller name from device discovery.", pattern=r"\S"),
         "serial": string("Optional exact nonempty controller serial.", pattern=r"\S"),
         "zone": string("Exact zone name from device discovery.", pattern=r"\S"),
+        "color_correction": described(enum(COLOR, "ColorCorrection"), "Optional per-device output correction: none (default) or sixbit (clear two low bits per RGB channel)."),
     }, ("backend", "layout", "preset", "controller", "zone"))
     defaults = obj({"target": string("Optional ID of the default configured device.")})
     sections = {
