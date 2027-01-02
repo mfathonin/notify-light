@@ -360,6 +360,15 @@
             "type": "string",
             "description": "Exact zone name from device discovery.",
             "pattern": "\\S"
+          },
+          "color_correction": {
+            "type": "string",
+            "enum": [
+              "none",
+              "sixbit"
+            ],
+            "default": "none",
+            "description": "Optional per-device output correction: none (default) or sixbit (clear two low bits per RGB channel)."
           }
         },
         "required": [

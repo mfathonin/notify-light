@@ -5,7 +5,7 @@ pub mod lifecycle;
 mod protocol;
 
 pub use discovery::Device;
-use notify_light_core::ring::{Rgb, LED_COUNT};
+use notify_light_core::{color::ColorCorrection, ring::{Rgb, LED_COUNT}};
 pub use protocol::Result;
 use protocol::{CONTROLLER, COUNT, NAME, REQUEST_VERSION, TIMEOUT, UPDATE_ZONE, VERSION};
 use std::{
@@ -25,6 +25,7 @@ pub struct Target {
     pub device: Selector,
     pub serial: Option<String>,
     pub zone: Selector,
+    pub color_correction: ColorCorrection,
 }
 
 fn unique_index<T>(items: &[T], predicate: impl Fn(&T) -> bool) -> Result<u32> {
@@ -150,6 +151,7 @@ impl Client {
             device,
             zone,
             valid: true,
+            color_correction: target.color_correction,
         })
     }
 }
@@ -159,6 +161,7 @@ pub struct Session {
     device: u32,
     zone: u32,
     valid: bool,
+    color_correction: ColorCorrection,
 }
 
 impl Session {
@@ -181,12 +184,13 @@ impl Session {
         if !self.valid {
             return Err("SDK session invalidated; no further writes attempted".into());
         }
+        let corrected = frame.map(|color| self.color_correction.apply(color));
         let result = self.check_connection().and_then(|()| {
             protocol::send(
                 &mut self.client.stream,
                 self.device,
                 UPDATE_ZONE,
-                &protocol::zone_frame(self.zone, frame),
+                &protocol::zone_frame(self.zone, &corrected),
             )
         });
         if result.is_err() {
